@@ -9,6 +9,8 @@ export interface Menu {
   name: string
   order: number
   color: string
+  /** 封存後新的一天選不到，但過去紀錄照常顯示；沒有這個欄位視為未封存 */
+  archived?: boolean
 }
 
 export interface Exercise {

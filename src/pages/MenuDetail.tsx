@@ -32,9 +32,13 @@ export default function MenuDetail() {
       title={menu.name}
       back
       action={
-        <Link to={`/menu/${menuId}/edit`} className="text-orange-400">
-          編輯
-        </Link>
+        menu.archived ? (
+          <span className="rounded-full bg-zinc-800 px-3 py-1 text-sm text-zinc-400">已封存</span>
+        ) : (
+          <Link to={`/menu/${menuId}/edit`} className="text-orange-400">
+            編輯
+          </Link>
+        )
       }
     >
       {items?.length === 0 && (
@@ -66,7 +70,7 @@ export default function MenuDetail() {
         ))}
       </div>
 
-      {!!items?.length && (
+      {!!items?.length && !menu.archived && (
         <button
           onClick={start}
           className="mt-5 w-full rounded-2xl py-4 text-lg font-bold text-black"

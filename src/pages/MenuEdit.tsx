@@ -1,16 +1,16 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import Page from '../components/Page'
 import Photo from '../components/Photo'
-import { DEFAULT_TARGET_REPS, DEFAULT_TARGET_SETS } from '../constants'
-import { db, deleteExercise, listExercises, saveExercise, swapExerciseOrder } from '../db'
+import { DEFAULT_TARGET_REPS, DEFAULT_TARGET_SETS, MENU_COLORS } from '../constants'
+import { db, deleteExercise, listExercises, saveExercise, setMenuArchived, swapExerciseOrder, updateMenu } from '../db'
 import { compressPhoto } from '../lib/image'
 import type { Exercise } from '../types'
 
 function NumberField({ label, value, onCommit }: { label: string; value: number; onCommit: (n: number) => void }) {
   return (
-    <label className="flex flex-1 flex-col text-xs text-zinc-400">
+    <label className="flex min-w-0 flex-1 flex-col text-xs text-zinc-400">
       {label}
       <input
         type="number"
@@ -22,7 +22,7 @@ function NumberField({ label, value, onCommit }: { label: string; value: number;
           e.target.value = String(n)
           if (n !== value) onCommit(n)
         }}
-        className="mt-1 rounded-lg bg-zinc-800 px-3 py-2 text-base text-white"
+        className="mt-1 w-full min-w-0 rounded-lg bg-zinc-800 px-3 py-2 text-base text-white"
       />
     </label>
   )
@@ -96,8 +96,15 @@ function ExerciseEditor({ ex, index, prev, next }: { ex: Exercise; index: number
 
 export default function MenuEdit() {
   const menuId = Number(useParams().menuId)
+  const navigate = useNavigate()
   const menu = useLiveQuery(() => db.menus.get(menuId), [menuId])
   const exercises = useLiveQuery(() => listExercises(menuId), [menuId])
+
+  const archive = async () => {
+    if (!confirm(`封存「${menu?.name}」？\n過去的紀錄會保留，之後新的一天選不到它；可以在「設定」還原。`)) return
+    await setMenuArchived(menuId, true)
+    navigate('/menus', { replace: true })
+  }
 
   const add = () =>
     saveExercise({
@@ -111,7 +118,39 @@ export default function MenuEdit() {
   if (!menu) return null
 
   return (
-    <Page title={`編輯${menu.name}`} back>
+    <Page title="編輯菜單" back>
+      <section className="mb-5 rounded-2xl bg-zinc-900 p-4">
+        <label className="text-xs text-zinc-400">
+          菜單名稱
+          <input
+            key={menu.id}
+            aria-label="菜單名稱"
+            defaultValue={menu.name}
+            onFocus={(e) => e.target.select()}
+            onBlur={(e) => {
+              const name = e.target.value.trim()
+              if (!name) e.target.value = menu.name
+              else if (name !== menu.name) updateMenu(menuId, { name })
+            }}
+            className="mt-1 w-full rounded-lg bg-zinc-800 px-3 py-2 text-lg font-semibold text-white"
+          />
+        </label>
+        <div className="mt-3 text-xs text-zinc-400">顏色</div>
+        <div className="mt-1 flex flex-wrap gap-2">
+          {MENU_COLORS.map((c) => (
+            <button
+              key={c}
+              onClick={() => updateMenu(menuId, { color: c })}
+              aria-label={`顏色 ${c}`}
+              aria-pressed={menu.color === c}
+              className={`h-9 w-9 rounded-full ${menu.color === c ? 'ring-2 ring-white ring-offset-2 ring-offset-zinc-900' : ''}`}
+              style={{ background: c }}
+            />
+          ))}
+        </div>
+      </section>
+
+      <h2 className="mb-2 text-sm text-zinc-400">器材</h2>
       <div className="space-y-3">
         {exercises?.map((ex, i) => (
           <ExerciseEditor key={ex.id} ex={ex} index={i} prev={exercises[i - 1]} next={exercises[i + 1]} />
@@ -123,6 +162,12 @@ export default function MenuEdit() {
       >
         ＋ 新增器材
       </button>
+
+      {!menu.archived && (
+        <button onClick={archive} className="mt-8 w-full rounded-2xl bg-zinc-900 py-4 text-zinc-400">
+          封存這份菜單
+        </button>
+      )}
     </Page>
   )
 }

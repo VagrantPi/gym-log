@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { SEED } from './configs/seed'
-import { DB_NAME } from './constants'
+import { DB_NAME, MENU_COLORS, NEW_MENU_NAME } from './constants'
 import { SessionType, type Exercise, type LastPerformance, type Menu, type SeedMenu, type Session, type SetLog } from './types'
 
 export const db = new Dexie(DB_NAME) as Dexie & {
@@ -24,6 +24,37 @@ export async function seedIfEmpty(seed: SeedMenu[] = SEED): Promise<void> {
       const menuId = (await db.menus.add({ ...menu, order })) as number
       await db.exercises.bulkAdd(exercises.map((e, i) => ({ ...e, menuId, order: i })))
     }
+  })
+}
+
+export async function listMenus({ archived }: { archived: boolean }): Promise<Menu[]> {
+  return (await db.menus.orderBy('order').toArray()).filter((m) => !!m.archived === archived)
+}
+
+/** 新菜單排在最後，顏色取色盤中還沒被未封存菜單用掉的第一個 */
+export async function createMenu(): Promise<number> {
+  return db.transaction('rw', db.menus, async () => {
+    const all = await db.menus.orderBy('order').toArray()
+    const used = new Set(all.filter((m) => !m.archived).map((m) => m.color))
+    const color = MENU_COLORS.find((c) => !used.has(c)) ?? MENU_COLORS[0]
+    const order = (all.at(-1)?.order ?? -1) + 1
+    return db.menus.add({ name: NEW_MENU_NAME, color, order }) as Promise<number>
+  })
+}
+
+export async function updateMenu(id: number, patch: Partial<Pick<Menu, 'name' | 'color'>>): Promise<void> {
+  await db.menus.update(id, patch)
+}
+
+/** 只改旗標，菜單、器材、紀錄都保留 */
+export async function setMenuArchived(id: number, archived: boolean): Promise<void> {
+  await db.menus.update(id, { archived })
+}
+
+export async function swapMenuOrder(a: Menu, b: Menu): Promise<void> {
+  await db.transaction('rw', db.menus, async () => {
+    await db.menus.update(a.id!, { order: b.order })
+    await db.menus.update(b.id!, { order: a.order })
   })
 }
 

@@ -7,7 +7,9 @@ import { blobToDataUrl, dataUrlToBlob } from './image'
 const backupSchema = z.object({
   version: z.literal(BACKUP_VERSION),
   exportedAt: z.number(),
-  menus: z.array(z.object({ id: z.number(), name: z.string(), order: z.number(), color: z.string() })),
+  menus: z.array(
+    z.object({ id: z.number(), name: z.string(), order: z.number(), color: z.string(), archived: z.boolean().optional() }),
+  ),
   exercises: z.array(
     z.object({
       id: z.number(),

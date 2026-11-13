@@ -1,12 +1,15 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import Page from '../components/Page'
-import { db, seedIfEmpty } from '../db'
+import { db, listMenus, seedIfEmpty, setMenuArchived } from '../db'
 import { exportBackup, importBackup } from '../lib/backup'
 import { todayKey } from '../lib/date'
 
 export default function Settings() {
   const [persisted, setPersisted] = useState<boolean>()
   const [msg, setMsg] = useState('')
+  const archived = useLiveQuery(() => listMenus({ archived: true }), [])
 
   useEffect(() => {
     navigator.storage?.persisted?.().then(setPersisted)
@@ -72,6 +75,28 @@ export default function Settings() {
         </button>
         {msg && <p className="text-center text-zinc-400">{msg}</p>}
       </div>
+
+      {!!archived?.length && (
+        <section className="mt-8">
+          <h2 className="mb-2 text-sm text-zinc-400">已封存的菜單</h2>
+          <div className="space-y-2">
+            {archived.map((m) => (
+              <div key={m.id} data-testid="archived-menu" className="flex items-center gap-3 rounded-2xl bg-zinc-900 p-4">
+                <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: m.color }} />
+                <Link to={`/menu/${m.id}`} className="flex-1 text-lg">
+                  {m.name}
+                </Link>
+                <button
+                  onClick={() => setMenuArchived(m.id!, false)}
+                  className="rounded-lg bg-zinc-800 px-4 py-2 text-orange-400"
+                >
+                  還原
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </Page>
   )
 }

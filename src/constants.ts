@@ -2,6 +2,19 @@ export const DB_NAME = 'gym-log'
 
 export const REST_COLOR = '#6b7280'
 
+export const MENU_COLORS = [
+  '#f97316', // 橘
+  '#3b82f6', // 藍
+  '#22c55e', // 綠
+  '#a855f7', // 紫
+  '#ec4899', // 粉
+  '#eab308', // 黃
+  '#14b8a6', // 青
+  '#ef4444', // 紅
+] as const
+
+export const NEW_MENU_NAME = '新菜單'
+
 export const DEFAULT_TARGET_SETS = 4
 export const DEFAULT_TARGET_REPS = 10
 

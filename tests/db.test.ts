@@ -4,13 +4,18 @@ import {
   addSet,
   cleanupLegacyOpenSets,
   clearDay,
+  createMenu,
   db,
   ensureSetLogs,
   getLastPerformance,
   listExercises,
+  listMenus,
   listSetLogs,
   seedIfEmpty,
   setDayPlan,
+  setMenuArchived,
+  swapMenuOrder,
+  updateMenu,
   updateSetLog,
 } from '../src/db'
 import { SessionType, type Exercise } from '../src/types'
@@ -160,5 +165,54 @@ describe('listExercises', () => {
     await makeExercise(upper.id!, 0, 'A')
     await makeExercise(lower.id!, 0, '深蹲')
     expect((await listExercises(upper.id!)).map((e) => e.name)).toEqual(['A', 'B'])
+  })
+})
+
+describe('菜單管理', () => {
+  const names = async (archived: boolean) => (await listMenus({ archived })).map((m) => m.name)
+
+  it('createMenu 排在最後，顏色跳過未封存菜單用掉的', async () => {
+    const id = await createMenu()
+    const m = (await db.menus.get(id))!
+    expect(m).toMatchObject({ name: '新菜單', order: 2, color: '#22c55e' })
+    expect(m.archived).toBeUndefined()
+    await updateMenu(id, { name: '核心', color: '#ef4444' })
+    expect(await names(false)).toEqual(['上肢', '下肢', '核心'])
+  })
+
+  it('封存的菜單顏色可以被新菜單再用', async () => {
+    const [upper] = await listMenus({ archived: false })
+    await setMenuArchived(upper.id!, true)
+    const m = (await db.menus.get(await createMenu()))!
+    expect(m.color).toBe(upper.color)
+  })
+
+  it('封存只改旗標：列表分開、紀錄與上次重量不受影響、可還原', async () => {
+    const [upper] = await listMenus({ archived: false })
+    const ex = await makeExercise(upper.id!, 0, '胸推')
+    const sid = await setDayPlan('2026-11-01', SessionType.MENU, upper.id)
+    await doSets(sid, ex, [40, 45])
+
+    await setMenuArchived(upper.id!, true)
+    expect(await names(false)).toEqual(['下肢'])
+    expect(await names(true)).toEqual(['上肢'])
+    expect(await listExercises(upper.id!)).toHaveLength(1)
+    expect((await db.sessions.get(sid))?.menuId).toBe(upper.id)
+    expect((await getLastPerformance(ex.id!))?.weight).toBe(45)
+
+    await setMenuArchived(upper.id!, false)
+    expect(await names(false)).toEqual(['上肢', '下肢'])
+    expect(await names(true)).toEqual([])
+  })
+
+  it('swapMenuOrder 交換順序', async () => {
+    const [upper, lower] = await listMenus({ archived: false })
+    await swapMenuOrder(lower, upper)
+    expect(await names(false)).toEqual(['下肢', '上肢'])
+  })
+
+  it('沒有 archived 欄位的舊菜單視為未封存', async () => {
+    await db.menus.add({ name: '舊', color: '#000', order: 9 })
+    expect(await names(false)).toContain('舊')
   })
 })

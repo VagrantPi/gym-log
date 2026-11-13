@@ -20,7 +20,9 @@ export default function Calendar() {
   const firstKey = toDateKey(days[0])
   const lastKey = toDateKey(days[days.length - 1])
 
+  // 全部菜單（含已封存）用來顯示過去紀錄；選項只列未封存的
   const menus = useLiveQuery(() => db.menus.orderBy('order').toArray(), [])
+  const activeMenus = menus?.filter((m) => !m.archived)
   const sessions = useLiveQuery(
     () => db.sessions.where('date').between(firstKey, lastKey, true, true).toArray(),
     [firstKey, lastKey],
@@ -136,7 +138,7 @@ export default function Calendar() {
 
         <p className="mb-2 text-sm text-zinc-400">{selectedSession ? '改成：' : '今天要做什麼？'}</p>
         <div className="grid grid-cols-3 gap-2">
-          {menus?.map((m) => (
+          {activeMenus?.map((m) => (
             <button
               key={m.id}
               onClick={() => choose(SessionType.MENU, m)}
