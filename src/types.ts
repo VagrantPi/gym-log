@@ -4,6 +4,14 @@ export const SessionType = {
 } as const
 export type SessionType = (typeof SessionType)[keyof typeof SessionType]
 
+export const EquipmentType = {
+  MACHINE: 'MACHINE',
+  DUMBBELL: 'DUMBBELL',
+  BARBELL: 'BARBELL',
+  BODYWEIGHT: 'BODYWEIGHT',
+} as const
+export type EquipmentType = (typeof EquipmentType)[keyof typeof EquipmentType]
+
 export interface Menu {
   id?: number
   name: string
@@ -45,12 +53,16 @@ export interface SetLog {
   reps: number
   done: boolean
   updatedAt: number
+  /** 這組用的器材種類；沒有這個欄位視為機械式 */
+  equipment?: EquipmentType
 }
 
 export interface LastPerformance {
   date: string
   weight: number
   reps: number
+  /** 最重那組用的器材種類 */
+  equipment: EquipmentType
   sets: { weight: number; reps: number }[]
 }
 

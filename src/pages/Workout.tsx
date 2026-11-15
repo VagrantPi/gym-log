@@ -3,9 +3,10 @@ import { useEffect, useRef } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import Photo from '../components/Photo'
 import SetRow from '../components/SetRow'
-import { addSet, db, ensureSetLogs, getLastPerformance, listExercises, listSetLogs } from '../db'
+import { EQUIPMENT_LABELS } from '../constants'
+import { addSet, db, ensureSetLogs, equipmentOf, getLastPerformance, listExercises, listSetLogs } from '../db'
 import { formatDateLabel } from '../lib/date'
-import { SessionType } from '../types'
+import { EquipmentType, SessionType } from '../types'
 
 export default function Workout() {
   const params = useParams()
@@ -28,10 +29,14 @@ export default function Workout() {
     () => (exerciseId ? listSetLogs(sessionId, exerciseId) : []),
     [sessionId, exerciseId],
   )
+  // 上次紀錄依「目前展開那組」的種類查，沒有展開的就用最後一組
+  const currentRow = logs?.find((l) => !l.done) ?? logs?.at(-1)
+  const equipment = currentRow ? equipmentOf(currentRow) : EquipmentType.MACHINE
   const last = useLiveQuery(
-    () => (exerciseId ? getLastPerformance(exerciseId, sessionId) : null),
-    [sessionId, exerciseId],
+    () => (exerciseId ? getLastPerformance(exerciseId, sessionId, equipment) : null),
+    [sessionId, exerciseId, equipment],
   )
+  const lastLabel = equipment === EquipmentType.MACHINE ? '上次' : `上次（${EQUIPMENT_LABELS[equipment]}）`
 
   useEffect(() => {
     // ensureSetLogs 已有資料就不動，重跑無害
@@ -85,7 +90,11 @@ export default function Workout() {
               目標 {exercise.targetSets} 組 × {exercise.targetReps} 下
             </div>
             <div className="text-lg font-semibold" style={{ color: menu.color }} data-testid="last-performance">
-              {last ? `上次 ${last.weight} kg × ${last.reps}（${formatDateLabel(last.date)}）` : '第一次做這個器材'}
+              {last
+                ? `${lastLabel}${equipment === EquipmentType.MACHINE ? ' ' : ''}${last.weight} kg × ${last.reps}（${formatDateLabel(last.date)}）`
+                : equipment === EquipmentType.MACHINE
+                  ? '第一次做這個器材'
+                  : `第一次用${EQUIPMENT_LABELS[equipment]}做`}
             </div>
             {exercise.note && <div className="mt-1 text-sm text-zinc-400">📝 {exercise.note}</div>}
             <button
@@ -101,7 +110,7 @@ export default function Workout() {
         <section className="space-y-3 p-4">
           {last && (
             <div className="text-sm text-zinc-500">
-              上次：{last.sets.map((s) => `${s.weight}×${s.reps}`).join('、')}
+              {lastLabel}：{last.sets.map((s) => `${s.weight}×${s.reps}`).join('、')}
             </div>
           )}
           {logs?.map((log, i) => (

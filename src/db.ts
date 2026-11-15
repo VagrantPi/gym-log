@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { SEED } from './configs/seed'
-import { DB_NAME, MENU_COLORS, NEW_MENU_NAME } from './constants'
-import { SessionType, type Exercise, type LastPerformance, type Menu, type SeedMenu, type Session, type SetLog } from './types'
+import { DB_NAME, DEFAULT_EQUIPMENT, MENU_COLORS, NEW_MENU_NAME } from './constants'
+import { SessionType, type EquipmentType, type Exercise, type LastPerformance, type Menu, type SeedMenu, type Session, type SetLog } from './types'
 
 export const db = new Dexie(DB_NAME) as Dexie & {
   menus: EntityTable<Menu, 'id'>
@@ -88,10 +88,19 @@ export async function clearDay(date: string): Promise<void> {
   })
 }
 
-/** 該器材最近一次（排除指定場次）有打勾完成的紀錄 */
-export async function getLastPerformance(exerciseId: number, excludeSessionId?: number): Promise<LastPerformance | null> {
+/** 舊紀錄沒有 equipment 欄位，一律視為機械式 */
+export function equipmentOf(log: Pick<SetLog, 'equipment'>): EquipmentType {
+  return log.equipment ?? DEFAULT_EQUIPMENT
+}
+
+/** 該器材最近一次（排除指定場次）有打勾完成的紀錄；給 equipment 時只看該種類 */
+export async function getLastPerformance(
+  exerciseId: number,
+  excludeSessionId?: number,
+  equipment?: EquipmentType,
+): Promise<LastPerformance | null> {
   const logs = (await db.setLogs.where('exerciseId').equals(exerciseId).toArray()).filter(
-    (l) => l.done && l.sessionId !== excludeSessionId,
+    (l) => l.done && l.sessionId !== excludeSessionId && (!equipment || equipmentOf(l) === equipment),
   )
   if (logs.length === 0) return null
   const sessionIds = [...new Set(logs.map((l) => l.sessionId))]
@@ -101,9 +110,14 @@ export async function getLastPerformance(exerciseId: number, excludeSessionId?: 
   const sets = logs
     .filter((l) => l.sessionId === latest.id)
     .sort((a, b) => a.setIndex - b.setIndex)
-    .map((l) => ({ weight: l.weight, reps: l.reps }))
   const top = sets.reduce((a, b) => (b.weight > a.weight ? b : a))
-  return { date: latest.date, weight: top.weight, reps: top.reps, sets }
+  return {
+    date: latest.date,
+    weight: top.weight,
+    reps: top.reps,
+    equipment: equipmentOf(top),
+    sets: sets.map((l) => ({ weight: l.weight, reps: l.reps })),
+  }
 }
 
 export function listSetLogs(sessionId: number, exerciseId: number): Promise<SetLog[]> {
@@ -114,10 +128,10 @@ export function listSetLogs(sessionId: number, exerciseId: number): Promise<SetL
     .then((rows) => rows.sort((a, b) => a.setIndex - b.setIndex))
 }
 
-/** 第一次進到某器材時建立第 1 組，數值帶入上一場的第 1 組 */
+/** 第一次進到某器材時建立第 1 組（機械式），數值帶入上一場機械式的第 1 組 */
 export async function ensureSetLogs(sessionId: number, exercise: Exercise): Promise<void> {
   const exerciseId = exercise.id!
-  const last = await getLastPerformance(exerciseId, sessionId)
+  const last = await getLastPerformance(exerciseId, sessionId, DEFAULT_EQUIPMENT)
   await db.transaction('rw', db.setLogs, async () => {
     const count = await db.setLogs.where('[sessionId+exerciseId]').equals([sessionId, exerciseId]).count()
     if (count > 0) return
@@ -130,6 +144,7 @@ export async function ensureSetLogs(sessionId: number, exercise: Exercise): Prom
       reps: prev?.reps ?? exercise.targetReps,
       done: false,
       updatedAt: Date.now(),
+      equipment: DEFAULT_EQUIPMENT,
     })
   })
 }
@@ -166,6 +181,26 @@ export async function addSet(sessionId: number, exerciseId: number): Promise<voi
     weight: prev?.weight ?? 0,
     reps: prev?.reps ?? 0,
     done: false,
+    updatedAt: Date.now(),
+    equipment: prev ? equipmentOf(prev) : DEFAULT_EQUIPMENT,
+  })
+}
+
+/**
+ * 換這組的器材種類，並重新帶入該種類的數值：
+ * 本場同種類最後一組 → 上一場同種類的第 1 組 → 0 kg、次數不變
+ */
+export async function changeSetEquipment(id: number, equipment: EquipmentType): Promise<void> {
+  const log = await db.setLogs.get(id)
+  if (!log || equipmentOf(log) === equipment) return
+  const sameHere = (await listSetLogs(log.sessionId, log.exerciseId))
+    .filter((l) => l.id !== id && equipmentOf(l) === equipment)
+    .at(-1)
+  const prev = sameHere ?? (await getLastPerformance(log.exerciseId, log.sessionId, equipment))?.sets[0]
+  await db.setLogs.update(id, {
+    equipment,
+    weight: prev?.weight ?? 0,
+    reps: prev?.reps ?? log.reps,
     updatedAt: Date.now(),
   })
 }

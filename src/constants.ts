@@ -1,3 +1,5 @@
+import { EquipmentType } from './types'
+
 export const DB_NAME = 'gym-log'
 
 export const REST_COLOR = '#6b7280'
@@ -14,6 +16,22 @@ export const MENU_COLORS = [
 ] as const
 
 export const NEW_MENU_NAME = '新菜單'
+
+export const DEFAULT_EQUIPMENT = EquipmentType.MACHINE
+
+export const EQUIPMENT_ORDER = [
+  EquipmentType.MACHINE,
+  EquipmentType.DUMBBELL,
+  EquipmentType.BARBELL,
+  EquipmentType.BODYWEIGHT,
+] as const
+
+export const EQUIPMENT_LABELS: Record<EquipmentType, string> = {
+  [EquipmentType.MACHINE]: '機械式',
+  [EquipmentType.DUMBBELL]: '啞鈴',
+  [EquipmentType.BARBELL]: '槓鈴',
+  [EquipmentType.BODYWEIGHT]: '徒手',
+}
 
 export const DEFAULT_TARGET_SETS = 4
 export const DEFAULT_TARGET_REPS = 10

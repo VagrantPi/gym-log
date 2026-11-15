@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   addSet,
+  changeSetEquipment,
   cleanupLegacyOpenSets,
   clearDay,
   createMenu,
@@ -18,7 +19,7 @@ import {
   updateMenu,
   updateSetLog,
 } from '../src/db'
-import { SessionType, type Exercise } from '../src/types'
+import { EquipmentType, SessionType, type Exercise } from '../src/types'
 
 async function makeExercise(menuId: number, order: number, name: string): Promise<Exercise> {
   const id = (await db.exercises.add({ menuId, order, name, targetSets: 3, targetReps: 10 })) as number
@@ -214,5 +215,76 @@ describe('菜單管理', () => {
   it('沒有 archived 欄位的舊菜單視為未封存', async () => {
     await db.menus.add({ name: '舊', color: '#000', order: 9 })
     expect(await names(false)).toContain('舊')
+  })
+})
+
+describe('器材種類', () => {
+  const { MACHINE, DUMBBELL, BODYWEIGHT } = EquipmentType
+
+  async function setup() {
+    const [upper] = await listMenus({ archived: false })
+    const ex = await makeExercise(upper.id!, 0, '胸推')
+    return { upper, ex }
+  }
+  const openRow = async (sid: number, exId: number) => (await listSetLogs(sid, exId)).find((l) => !l.done)!
+
+  it('第 1 組預設機械式；沒有 equipment 的舊紀錄視為機械式', async () => {
+    const { upper, ex } = await setup()
+    // 舊版紀錄：沒有 equipment 欄位
+    const old = await setDayPlan('2026-11-01', SessionType.MENU, upper.id)
+    await db.setLogs.add({ sessionId: old, exerciseId: ex.id!, setIndex: 0, weight: 40, reps: 10, done: true, updatedAt: 0 })
+
+    const sid = await setDayPlan('2026-11-05', SessionType.MENU, upper.id)
+    await ensureSetLogs(sid, ex)
+    expect(await openRow(sid, ex.id!)).toMatchObject({ equipment: MACHINE, weight: 40 })
+    expect(await getLastPerformance(ex.id!, sid, MACHINE)).toMatchObject({ weight: 40, equipment: MACHINE })
+    expect(await getLastPerformance(ex.id!, sid, DUMBBELL)).toBeNull()
+  })
+
+  it('上次重量依種類分開；不給種類時取全部並回傳種類', async () => {
+    const { upper, ex } = await setup()
+    const s1 = await setDayPlan('2026-11-01', SessionType.MENU, upper.id)
+    await doSets(s1, ex, [40])
+    const s2 = await setDayPlan('2026-11-03', SessionType.MENU, upper.id)
+    await ensureSetLogs(s2, ex)
+    const row = await openRow(s2, ex.id!)
+    await changeSetEquipment(row.id!, DUMBBELL)
+    await updateSetLog(row.id!, { weight: 14, done: true })
+
+    expect((await getLastPerformance(ex.id!, undefined, MACHINE))?.date).toBe('2026-11-01')
+    expect((await getLastPerformance(ex.id!, undefined, DUMBBELL))?.weight).toBe(14)
+    expect(await getLastPerformance(ex.id!)).toMatchObject({ date: '2026-11-03', weight: 14, equipment: DUMBBELL })
+  })
+
+  it('changeSetEquipment 依「本場 → 上一場 → 0」帶入；addSet 沿用種類', async () => {
+    const { upper, ex } = await setup()
+    const s1 = await setDayPlan('2026-11-01', SessionType.MENU, upper.id)
+    await ensureSetLogs(s1, ex)
+    const r1 = await openRow(s1, ex.id!)
+    await changeSetEquipment(r1.id!, DUMBBELL)
+    await updateSetLog(r1.id!, { weight: 12, reps: 8, done: true })
+
+    const s2 = await setDayPlan('2026-11-03', SessionType.MENU, upper.id)
+    await ensureSetLogs(s2, ex)
+    const a = await openRow(s2, ex.id!)
+    expect(a).toMatchObject({ equipment: MACHINE, weight: 0, reps: 10 })
+
+    // 上一場的啞鈴
+    await changeSetEquipment(a.id!, DUMBBELL)
+    expect(await db.setLogs.get(a.id!)).toMatchObject({ equipment: DUMBBELL, weight: 12, reps: 8 })
+    await updateSetLog(a.id!, { weight: 16, done: true })
+
+    // addSet 沿用啞鈴 16
+    await addSet(s2, ex.id!)
+    const b = await openRow(s2, ex.id!)
+    expect(b).toMatchObject({ equipment: DUMBBELL, weight: 16, reps: 8 })
+
+    // 都沒做過徒手 → 0 kg、次數不變
+    await changeSetEquipment(b.id!, BODYWEIGHT)
+    expect(await db.setLogs.get(b.id!)).toMatchObject({ equipment: BODYWEIGHT, weight: 0, reps: 8 })
+
+    // 切回啞鈴 → 本場啞鈴最後一組 16
+    await changeSetEquipment(b.id!, DUMBBELL)
+    expect(await db.setLogs.get(b.id!)).toMatchObject({ equipment: DUMBBELL, weight: 16 })
   })
 })

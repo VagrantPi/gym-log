@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { BACKUP_VERSION } from '../constants'
 import { db } from '../db'
-import { SessionType } from '../types'
+import { EquipmentType, SessionType } from '../types'
 import { blobToDataUrl, dataUrlToBlob } from './image'
 
 const backupSchema = z.object({
@@ -42,6 +42,9 @@ const backupSchema = z.object({
       reps: z.number(),
       done: z.boolean(),
       updatedAt: z.number(),
+      equipment: z
+        .enum([EquipmentType.MACHINE, EquipmentType.DUMBBELL, EquipmentType.BARBELL, EquipmentType.BODYWEIGHT])
+        .optional(),
     }),
   ),
 })

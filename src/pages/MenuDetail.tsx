@@ -2,9 +2,10 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Page from '../components/Page'
 import Photo from '../components/Photo'
+import { EQUIPMENT_LABELS } from '../constants'
 import { db, getLastPerformance, listExercises, setDayPlan } from '../db'
 import { formatDateLabel, todayKey } from '../lib/date'
-import { SessionType } from '../types'
+import { EquipmentType, SessionType } from '../types'
 
 export default function MenuDetail() {
   const menuId = Number(useParams().menuId)
@@ -63,7 +64,9 @@ export default function MenuDetail() {
                 {e.targetSets} 組 × {e.targetReps} 下
               </div>
               <div className="text-sm" style={{ color: menu.color }}>
-                {e.last ? `上次 ${e.last.weight} kg × ${e.last.reps}（${formatDateLabel(e.last.date)}）` : '還沒有紀錄'}
+                {e.last
+                  ? `上次 ${e.last.weight} kg × ${e.last.reps}（${formatDateLabel(e.last.date)}）${e.last.equipment === EquipmentType.MACHINE ? '' : ` · ${EQUIPMENT_LABELS[e.last.equipment]}`}`
+                  : '還沒有紀錄'}
               </div>
             </div>
           </div>
