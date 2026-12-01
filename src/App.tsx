@@ -1,4 +1,6 @@
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import RestTimerBar from './components/RestTimerBar'
+import { RestTimerContext, useRestTimer } from './hooks/useRestTimer'
 import Calendar from './pages/Calendar'
 import ExerciseEdit from './pages/ExerciseEdit'
 import Library from './pages/Library'
@@ -38,9 +40,13 @@ function TabBar() {
   )
 }
 
-export default function App() {
+function Shell() {
+  const rest = useRestTimer()
+  const { pathname } = useLocation()
+  // 訓練頁自己把倒數排進版面；其他頁浮在分頁列上方
+  const floatingTimer = rest.timer && !pathname.startsWith('/session')
   return (
-    <HashRouter>
+    <RestTimerContext.Provider value={rest}>
       <Routes>
         <Route path="/" element={<Calendar />} />
         <Route path="/menus" element={<MenuList />} />
@@ -52,6 +58,15 @@ export default function App() {
         <Route path="/settings" element={<Settings />} />
       </Routes>
       <TabBar />
+      {floatingTimer && <RestTimerBar timer={rest.timer!} remainingMs={rest.remainingMs} ended={rest.ended} bottom={66} />}
+    </RestTimerContext.Provider>
+  )
+}
+
+export default function App() {
+  return (
+    <HashRouter>
+      <Shell />
     </HashRouter>
   )
 }

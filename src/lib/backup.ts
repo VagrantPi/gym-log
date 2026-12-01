@@ -29,6 +29,7 @@ const backupSchema = z.object({
       targetSets: z.number(),
       targetReps: z.number(),
       note: z.string().optional(),
+      restSeconds: z.number().optional(),
     }),
   ),
   sessions: z.array(

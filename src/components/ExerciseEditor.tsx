@@ -1,20 +1,22 @@
 import { useState, type ReactNode } from 'react'
+import { DEFAULT_REST_SECONDS, MIN_REST_SECONDS } from '../constants'
 import { updateExercise } from '../db'
 import { compressPhoto } from '../lib/image'
 import type { Exercise } from '../types'
 import Photo from './Photo'
 
-function NumberField({ label, value, onCommit }: { label: string; value: number; onCommit: (n: number) => void }) {
+function NumberField({ label, value, min = 1, onCommit }: { label: string; value: number; min?: number; onCommit: (n: number) => void }) {
   return (
     <label className="flex min-w-0 flex-1 flex-col text-xs text-zinc-400">
       {label}
       <input
         type="number"
         inputMode="numeric"
-        min={1}
+        min={min}
         defaultValue={value}
+        aria-label={label}
         onBlur={(e) => {
-          const n = Math.max(1, Math.round(Number(e.target.value) || 1))
+          const n = Math.max(min, Math.round(Number(e.target.value) || min))
           e.target.value = String(n)
           if (n !== value) onCommit(n)
         }}
@@ -59,6 +61,13 @@ export default function ExerciseEditor({ ex, placeholder, children }: { ex: Exer
           <div className="flex gap-2">
             <NumberField label="組數" value={ex.targetSets} onCommit={(n) => save({ targetSets: n })} />
             <NumberField label="次數" value={ex.targetReps} onCommit={(n) => save({ targetReps: n })} />
+            <NumberField
+              key={ex.restSeconds ?? DEFAULT_REST_SECONDS}
+              label="休息秒"
+              min={MIN_REST_SECONDS}
+              value={ex.restSeconds ?? DEFAULT_REST_SECONDS}
+              onCommit={(n) => save({ restSeconds: n })}
+            />
           </div>
         </div>
       </div>

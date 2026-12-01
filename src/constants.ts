@@ -50,3 +50,11 @@ export const BACKUP_VERSION = 1
 
 /** 舊版一次預建多組空白列，升級後清一次；記號存在 localStorage */
 export const LEGACY_OPEN_SETS_CLEANED_KEY = 'gym-log:legacy-open-sets-cleaned'
+
+export const DEFAULT_REST_SECONDS = 60
+export const REST_ADJUST_STEP = 15
+export const MIN_REST_SECONDS = 15
+export const REST_TIMER_STORAGE_KEY = 'gym-log:rest-timer'
+/** 休息結束的震動節奏（ms）：震、停、震、停、震 */
+export const REST_DONE_VIBRATION = [400, 200, 400, 200, 400]
+export const REST_TICK_MS = 250

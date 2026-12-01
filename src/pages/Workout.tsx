@@ -3,10 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Photo from '../components/Photo'
 import SetRow from '../components/SetRow'
+import RestTimerBar from '../components/RestTimerBar'
 import TodayList from '../components/TodayList'
 import { EQUIPMENT_LABELS, FREE_COLOR, FREE_LABEL } from '../constants'
 import { addSet, db, ensureSetLogs, equipmentOf, getLastPerformance, listSetLogs, sessionExercises } from '../db'
 import { formatDateLabel } from '../lib/date'
+import { useRestTimerState } from '../hooks/useRestTimer'
+import { restSecondsOf, startRest } from '../lib/restTimer'
 import { EquipmentType, SessionType } from '../types'
 
 export default function Workout() {
@@ -15,6 +18,7 @@ export default function Workout() {
   const navigate = useNavigate()
   const scroller = useRef<HTMLDivElement>(null)
   const [sheet, setSheet] = useState<'closed' | 'list' | 'pick'>('closed')
+  const rest = useRestTimerState()
 
   const data = useLiveQuery(async () => {
     const session = await db.sessions.get(sessionId)
@@ -135,7 +139,7 @@ export default function Workout() {
               {exercise.name || `器材 ${index + 1}`}
             </h1>
             <div className="mt-1 text-lg text-zinc-300">
-              目標 {exercise.targetSets} 組 × {exercise.targetReps} 下
+              目標 {exercise.targetSets} 組 × {exercise.targetReps} 下 · 休息 {restSecondsOf(exercise)} 秒
             </div>
             <div className="text-lg font-semibold" style={{ color }} data-testid="last-performance">
               {last
@@ -162,7 +166,14 @@ export default function Workout() {
             </div>
           )}
           {logs?.map((log, i) => (
-            <SetRow key={log.id} log={log} number={i + 1} color={color} canRemove={logs.length > 1} />
+            <SetRow
+              key={log.id}
+              log={log}
+              number={i + 1}
+              color={color}
+              canRemove={logs.length > 1}
+              onDone={() => startRest(exercise, sessionId)}
+            />
           ))}
           {logs?.length !== 0 && logs?.every((l) => l.done) && (
             <button
@@ -175,6 +186,7 @@ export default function Workout() {
         </section>
       </div>
 
+      {rest.timer && <RestTimerBar timer={rest.timer} remainingMs={rest.remainingMs} ended={rest.ended} />}
       <nav className="flex items-center gap-2 border-t border-zinc-800 bg-zinc-950 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <button
           onClick={() => go(index - 1)}

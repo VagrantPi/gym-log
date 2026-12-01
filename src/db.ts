@@ -61,7 +61,7 @@ export async function createExercise(fields: Partial<Pick<Exercise, 'name' | 'ta
 
 export async function updateExercise(
   id: number,
-  patch: Partial<Pick<Exercise, 'name' | 'photo' | 'targetSets' | 'targetReps' | 'note'>>,
+  patch: Partial<Pick<Exercise, 'name' | 'photo' | 'targetSets' | 'targetReps' | 'note' | 'restSeconds'>>,
 ): Promise<void> {
   await db.exercises.update(id, patch)
 }

@@ -3,11 +3,13 @@ import { changeSetEquipment, equipmentOf, removeSet, updateSetLog } from '../db'
 import { EquipmentType, type SetLog } from '../types'
 import Stepper from './Stepper'
 
-export default function SetRow({ log, number, color, canRemove }: {
+export default function SetRow({ log, number, color, canRemove, onDone }: {
   log: SetLog
   number: number
   color: string
   canRemove: boolean
+  /** 按 ✓ 完成這組時（開始組間休息） */
+  onDone: () => void
 }) {
   const id = log.id!
   const equipment = equipmentOf(log)
@@ -74,7 +76,10 @@ export default function SetRow({ log, number, color, canRemove }: {
         )}
       </div>
       <button
-        onClick={() => updateSetLog(id, { done: true })}
+        onClick={async () => {
+          await updateSetLog(id, { done: true })
+          onDone()
+        }}
         aria-label="完成這組"
         className="w-16 shrink-0 rounded-xl border-2 text-3xl font-bold"
         style={{ borderColor: color, color }}

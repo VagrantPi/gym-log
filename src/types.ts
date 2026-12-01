@@ -41,6 +41,8 @@ export interface Exercise {
   targetSets: number
   targetReps: number
   note?: string
+  /** 組間休息秒數；沒有這個欄位用預設值 */
+  restSeconds?: number
 }
 
 export interface Session {
@@ -82,4 +84,16 @@ export interface SeedMenu {
   name: string
   color: string
   exercises: Pick<Exercise, 'name' | 'targetSets' | 'targetReps' | 'note' | 'defaultPhoto'>[]
+}
+
+/** 進行中的組間休息倒數，存在 localStorage */
+export interface RestTimer {
+  exerciseId: number
+  exerciseName: string
+  sessionId: number
+  durationSec: number
+  /** 結束的時間點（ms），剩餘時間一律由它推算 */
+  endAt: number
+  /** 時間到已經震動提醒過 */
+  alerted: boolean
 }
