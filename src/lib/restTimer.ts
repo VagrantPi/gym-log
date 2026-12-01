@@ -37,6 +37,12 @@ export function subscribeRest(fn: () => void): () => void {
   return () => listeners.delete(fn)
 }
 
+/** 毫秒 → m:ss（無條件進位到秒） */
+export function formatRestClock(ms: number): string {
+  const s = Math.ceil(ms / 1000)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
 export function restSecondsOf(exercise: Pick<Exercise, 'restSeconds'>): number {
   return exercise.restSeconds ?? DEFAULT_REST_SECONDS
 }

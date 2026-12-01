@@ -1,4 +1,4 @@
-// 組間休息倒數。用法：先 `npm run build && npx vite preview --port 4173`，再 `node e2e/rest-timer.mjs [截圖資料夾]`
+// 組間休息倒數（手動按「⏱ 休息」開始）。用法：先 `npm run build && npx vite preview --port 4173`，再 `node e2e/rest-timer.mjs [截圖資料夾]`
 import assert from 'node:assert/strict'
 import { chromium, devices } from 'playwright'
 
@@ -35,6 +35,7 @@ const timerBar = page.getByTestId('rest-timer')
 const openRow = page.locator('[data-testid="set-row"][data-done="false"]')
 const addBtn = page.getByRole('button', { name: '＋ 加一組' })
 const tick = (ms) => page.clock.runFor(ms)
+const restBtn = (clock) => page.getByRole('button', { name: `⏱ 休息 ${clock}` })
 const setVisible = (visible) =>
   page.evaluate((v) => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (v ? 'visible' : 'hidden') })
@@ -56,11 +57,16 @@ await page.getByRole('button', { name: '上肢', exact: true }).click()
 await page.getByTestId('exercise-name').filter({ hasText: '胸推機' }).waitFor()
 await page.getByText('休息 60 秒').waitFor()
 
-// 完成一組 → 1:00
+// 完成一組不會自動倒數；按「⏱ 休息 1:00」才開始
 await openRow.getByLabel('完成這組').click()
+await addBtn.waitFor()
+await tick(1_000)
+assert.equal(await timerBar.count(), 0)
+await restBtn('1:00').click()
 await remaining.filter({ hasText: '1:00' }).waitFor()
+assert.equal(await restBtn('1:00').count(), 0)
 assert.ok((await page.evaluate(() => window.__wl)).includes('request'))
-step('完成一組開始 1:00 倒數，並要求螢幕常亮')
+step('按 ✓ 不會自動倒數；按「⏱ 休息 1:00」才開始，並要求螢幕常亮')
 
 // +15 秒 → 1:15，再過 30 秒 → 0:45
 await page.getByRole('button', { name: '+15 秒' }).click()
@@ -96,12 +102,14 @@ step('時間到震動一次、顯示「休息結束」、釋放螢幕常亮；�
 // 同器材記住 1:15；其他器材仍是 1:00
 await addBtn.click()
 await openRow.getByLabel('完成這組').click()
+await restBtn('1:15').click()
 await remaining.filter({ hasText: '1:15' }).waitFor()
 await page.getByRole('button', { name: '跳過' }).click()
 await timerBar.waitFor({ state: 'detached' })
 await page.getByRole('button', { name: '下一個 ›' }).click()
 await page.getByTestId('exercise-name').filter({ hasText: '划船機' }).waitFor()
 await openRow.getByLabel('完成這組').click()
+await restBtn('1:00').click()
 await remaining.filter({ hasText: '1:00' }).waitFor()
 step('胸推機記住 1:15；划船機仍是 1:00；跳過可結束倒數')
 
@@ -120,6 +128,7 @@ step('在背景時間到不震；回到前景補震一次，不重複')
 await timerBar.click()
 await addBtn.click()
 await openRow.getByLabel('完成這組').click()
+await restBtn('1:00').click()
 await remaining.filter({ hasText: '1:00' }).waitFor()
 await page.getByRole('link', { name: '離開' }).click()
 await page.getByRole('link', { name: '器材', exact: true }).click()

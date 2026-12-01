@@ -9,7 +9,7 @@ import { EQUIPMENT_LABELS, FREE_COLOR, FREE_LABEL } from '../constants'
 import { addSet, db, ensureSetLogs, equipmentOf, getLastPerformance, listSetLogs, sessionExercises } from '../db'
 import { formatDateLabel } from '../lib/date'
 import { useRestTimerState } from '../hooks/useRestTimer'
-import { restSecondsOf, startRest } from '../lib/restTimer'
+import { formatRestClock, restSecondsOf, startRest } from '../lib/restTimer'
 import { EquipmentType, SessionType } from '../types'
 
 export default function Workout() {
@@ -172,17 +172,28 @@ export default function Workout() {
               number={i + 1}
               color={color}
               canRemove={logs.length > 1}
-              onDone={() => startRest(exercise, sessionId)}
             />
           ))}
-          {logs?.length !== 0 && logs?.every((l) => l.done) && (
-            <button
-              onClick={() => addSet(sessionId, exercise.id!)}
-              className="w-full rounded-2xl border-2 border-dashed border-zinc-700 py-3 text-zinc-300"
-            >
-              ＋ 加一組
-            </button>
-          )}
+          <div className="flex gap-2">
+            {/* 組間休息由使用者自己按；倒數中不顯示，結束後可以再按 */}
+            {(!rest.timer || rest.ended) && (
+              <button
+                onClick={() => startRest(exercise, sessionId)}
+                className="flex-1 rounded-2xl border-2 py-3 font-semibold"
+                style={{ borderColor: color, color }}
+              >
+                ⏱ 休息 {formatRestClock(restSecondsOf(exercise) * 1000)}
+              </button>
+            )}
+            {logs?.length !== 0 && logs?.every((l) => l.done) && (
+              <button
+                onClick={() => addSet(sessionId, exercise.id!)}
+                className="flex-1 rounded-2xl border-2 border-dashed border-zinc-700 py-3 text-zinc-300"
+              >
+                ＋ 加一組
+              </button>
+            )}
+          </div>
         </section>
       </div>
 

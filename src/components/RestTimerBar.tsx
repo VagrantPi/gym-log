@@ -1,13 +1,8 @@
 import { REST_ADJUST_STEP } from '../constants'
-import { adjustRest, skipRest } from '../lib/restTimer'
+import { adjustRest, formatRestClock, skipRest } from '../lib/restTimer'
 import type { RestTimer } from '../types'
 
 const DONE_COLOR = '#22c55e'
-
-function formatClock(ms: number): string {
-  const s = Math.ceil(ms / 1000)
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
 
 /** 固定在底部導覽列上方的組間休息倒數 */
 /**
@@ -51,7 +46,7 @@ export default function RestTimerBar({ timer, remainingMs, ended, bottom }: {
         <div className="min-w-0 flex-1">
           <div className="truncate text-xs text-zinc-400">組間休息 · {timer.exerciseName}</div>
           <div className="text-2xl font-bold tabular-nums" data-testid="rest-remaining">
-            {formatClock(remainingMs)}
+            {formatRestClock(remainingMs)}
           </div>
         </div>
         <button onClick={() => adjustRest(-REST_ADJUST_STEP)} className="rounded-lg bg-zinc-700 px-3 py-2 text-sm">
