@@ -2,6 +2,18 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   addSet,
+  addToMenu,
+  addToSession,
+  createExercise,
+  listLibrary,
+  menusUsing,
+  migrateExerciseLists,
+  moveInMenu,
+  moveInSession,
+  removeFromMenu,
+  removeFromSession,
+  sessionExerciseIds,
+  setExerciseArchived,
   changeSetEquipment,
   cleanupLegacyOpenSets,
   clearDay,
@@ -21,8 +33,10 @@ import {
 } from '../src/db'
 import { EquipmentType, SessionType, type Exercise } from '../src/types'
 
-async function makeExercise(menuId: number, order: number, name: string): Promise<Exercise> {
-  const id = (await db.exercises.add({ menuId, order, name, targetSets: 3, targetReps: 10 })) as number
+/** 在器材庫建一個器材並加到菜單最後（_order 只是保留舊呼叫方式，順序以加入先後為準） */
+async function makeExercise(menuId: number, _order: number, name: string): Promise<Exercise> {
+  const id = await createExercise({ name, targetSets: 3, targetReps: 10 })
+  await addToMenu(menuId, id)
   return (await db.exercises.get(id))!
 }
 
@@ -52,7 +66,7 @@ describe('seed', () => {
     ])
     const [a, b] = await db.menus.orderBy('order').toArray()
     expect([a.name, b.name]).toEqual(['A', 'B'])
-    expect(await listExercises(a.id!)).toMatchObject([{ name: '胸推', order: 0, defaultPhoto: 'exercises/a.jpg' }])
+    expect(await listExercises(a.id!)).toMatchObject([{ name: '胸推', defaultPhoto: 'exercises/a.jpg' }])
   })
 
   it('首次啟動建立上肢與下肢，重複呼叫不會多建', async () => {
@@ -160,11 +174,13 @@ describe('cleanupLegacyOpenSets', () => {
 })
 
 describe('listExercises', () => {
-  it('依 order 排序且只取該菜單', async () => {
+  it('依菜單的 exerciseIds 順序、只取該菜單；moveInMenu 調整順序', async () => {
     const [upper, lower] = await db.menus.orderBy('order').toArray()
-    await makeExercise(upper.id!, 1, 'B')
-    await makeExercise(upper.id!, 0, 'A')
+    const b = await makeExercise(upper.id!, 0, 'B')
+    await makeExercise(upper.id!, 1, 'A')
     await makeExercise(lower.id!, 0, '深蹲')
+    expect((await listExercises(upper.id!)).map((e) => e.name)).toEqual(['B', 'A'])
+    await moveInMenu(upper.id!, b.id!, 1)
     expect((await listExercises(upper.id!)).map((e) => e.name)).toEqual(['A', 'B'])
   })
 })
@@ -286,5 +302,133 @@ describe('器材種類', () => {
     // 切回啞鈴 → 本場啞鈴最後一組 16
     await changeSetEquipment(b.id!, DUMBBELL)
     expect(await db.setLogs.get(b.id!)).toMatchObject({ equipment: DUMBBELL, weight: 16 })
+  })
+})
+
+describe('舊資料轉換 migrateExerciseLists', () => {
+  it('菜單由 menuId/order 產生清單；過去訓練補上有紀錄的器材；重跑無影響', async () => {
+    // 模擬舊版資料：菜單沒有 exerciseIds，器材靠 menuId/order
+    await db.delete()
+    await db.open()
+    const upper = (await db.menus.add({ name: '上肢', color: '#f97316', order: 0 })) as number
+    const lower = (await db.menus.add({ name: '下肢', color: '#3b82f6', order: 1 })) as number
+    const b = (await db.exercises.add({ menuId: upper, order: 1, name: 'B', targetSets: 3, targetReps: 10 })) as number
+    const a = (await db.exercises.add({ menuId: upper, order: 0, name: 'A', targetSets: 3, targetReps: 10 })) as number
+    const gone = (await db.exercises.add({ menuId: lower, order: 0, name: '深蹲', targetSets: 3, targetReps: 10 })) as number
+    const sid = (await db.sessions.add({ date: '2026-11-01', type: SessionType.MENU, menuId: upper, createdAt: 0 })) as number
+    const rest = (await db.sessions.add({ date: '2026-11-02', type: SessionType.REST, createdAt: 0 })) as number
+    // 這場做了一個不在上肢裡的器材（舊版不可能，但資料上可能有）
+    await db.setLogs.add({ sessionId: sid, exerciseId: gone, setIndex: 0, weight: 50, reps: 5, done: true, updatedAt: 0 })
+
+    // 轉換前讀取就有預設值
+    expect(await sessionExerciseIds((await db.sessions.get(sid))!)).toEqual([a, b, gone])
+
+    await migrateExerciseLists()
+    await migrateExerciseLists()
+    expect((await db.menus.get(upper))?.exerciseIds).toEqual([a, b])
+    expect((await db.menus.get(lower))?.exerciseIds).toEqual([gone])
+    expect((await db.sessions.get(sid))?.exerciseIds).toEqual([a, b, gone])
+    expect((await db.sessions.get(rest))?.exerciseIds).toBeUndefined()
+
+    // 之後改菜單不影響過去的訓練
+    await removeFromMenu(upper, a)
+    expect((await db.sessions.get(sid))?.exerciseIds).toEqual([a, b, gone])
+  })
+})
+
+describe('今天的清單', () => {
+  it('開始菜單訓練存一份清單（不含封存器材），之後改菜單不影響', async () => {
+    const [upper] = await listMenus({ archived: false })
+    const a = await makeExercise(upper.id!, 0, 'A')
+    const b = await makeExercise(upper.id!, 1, 'B')
+    const c = await makeExercise(upper.id!, 2, 'C')
+    await setExerciseArchived(c.id!, true)
+    const sid = await setDayPlan('2026-11-05', SessionType.MENU, upper.id)
+    expect((await db.sessions.get(sid))?.exerciseIds).toEqual([a.id, b.id])
+    await removeFromMenu(upper.id!, a.id!)
+    expect((await db.sessions.get(sid))?.exerciseIds).toEqual([a.id, b.id])
+  })
+
+  it('加器材（記為 +N、可順便加進菜單）、排序、移出；有完成組的不能移出', async () => {
+    const [upper, lower] = await listMenus({ archived: false })
+    const a = await makeExercise(upper.id!, 0, 'A')
+    const squat = await makeExercise(lower.id!, 0, '深蹲')
+    const extra = await createExercise({ name: '臨時' })
+    const sid = await setDayPlan('2026-11-05', SessionType.MENU, upper.id)
+
+    await addToSession(sid, squat.id!)
+    await addToSession(sid, squat.id!)
+    await addToSession(sid, extra, { alsoAddToMenu: true })
+    let s = (await db.sessions.get(sid))!
+    expect(s.exerciseIds).toEqual([a.id, squat.id, extra])
+    expect(s.addedExerciseIds).toEqual([squat.id, extra])
+    expect((await listExercises(upper.id!)).map((e) => e.name)).toEqual(['A', '臨時'])
+    expect((await listExercises(lower.id!)).map((e) => e.name)).toEqual(['深蹲'])
+
+    await moveInSession(sid, extra, -1)
+    expect((await db.sessions.get(sid))?.exerciseIds).toEqual([a.id, extra, squat.id])
+
+    await doSets(sid, squat, [60])
+    await expect(removeFromSession(sid, squat.id!)).rejects.toThrow()
+    await ensureSetLogs(sid, a)
+    await removeFromSession(sid, a.id!)
+    s = (await db.sessions.get(sid))!
+    expect(s.exerciseIds).toEqual([extra, squat.id])
+    expect(await listSetLogs(sid, a.id!)).toEqual([])
+
+    await removeFromSession(sid, extra)
+    expect((await db.sessions.get(sid))?.addedExerciseIds).toEqual([squat.id])
+  })
+
+  it('自由訓練從空清單開始；換成菜單會換成菜單清單', async () => {
+    const [upper] = await listMenus({ archived: false })
+    const a = await makeExercise(upper.id!, 0, 'A')
+    const sid = await setDayPlan('2026-11-05', SessionType.FREE)
+    expect(await db.sessions.get(sid)).toMatchObject({ type: SessionType.FREE, exerciseIds: [] })
+    expect((await db.sessions.get(sid))?.menuId).toBeUndefined()
+    await addToSession(sid, a.id!, { alsoAddToMenu: true })
+    expect((await db.sessions.get(sid))?.addedExerciseIds).toEqual([a.id])
+    expect(await setDayPlan('2026-11-05', SessionType.FREE)).toBe(sid)
+    await setDayPlan('2026-11-05', SessionType.MENU, upper.id)
+    expect(await db.sessions.get(sid)).toMatchObject({ type: SessionType.MENU, exerciseIds: [a.id] })
+    expect((await db.sessions.get(sid))?.addedExerciseIds).toBeUndefined()
+  })
+})
+
+describe('器材庫', () => {
+  it('同一器材放進兩份菜單，共用上次重量；menusUsing 列出用到的菜單', async () => {
+    const [upper, lower] = await listMenus({ archived: false })
+    const shared = await makeExercise(upper.id!, 0, '硬舉')
+    await addToMenu(lower.id!, shared.id!)
+    expect((await menusUsing(shared.id!)).map((m) => m.name)).toEqual(['上肢', '下肢'])
+
+    const s1 = await setDayPlan('2026-11-01', SessionType.MENU, upper.id)
+    await doSets(s1, shared, [80])
+    const s2 = await setDayPlan('2026-11-03', SessionType.MENU, lower.id)
+    expect((await db.sessions.get(s2))?.exerciseIds).toEqual([shared.id])
+    await ensureSetLogs(s2, shared)
+    expect((await listSetLogs(s2, shared.id!))[0].weight).toBe(80)
+  })
+
+  it('封存器材：不在器材庫與菜單清單，紀錄還在；moveInMenu 跳過看不到的；還原後回到菜單', async () => {
+    const [upper] = await listMenus({ archived: false })
+    const a = await makeExercise(upper.id!, 0, 'A')
+    const hidden = await makeExercise(upper.id!, 1, '隱')
+    const c = await makeExercise(upper.id!, 2, 'C')
+    const s1 = await setDayPlan('2026-11-01', SessionType.MENU, upper.id)
+    await doSets(s1, hidden, [10])
+
+    await setExerciseArchived(hidden.id!, true)
+    expect((await listLibrary({ archived: false })).map((e) => e.name)).toEqual(['A', 'C'])
+    expect((await listLibrary({ archived: true })).map((e) => e.name)).toEqual(['隱'])
+    expect((await listExercises(upper.id!)).map((e) => e.name)).toEqual(['A', 'C'])
+    expect((await getLastPerformance(hidden.id!))?.weight).toBe(10)
+
+    await moveInMenu(upper.id!, c.id!, -1)
+    expect((await listExercises(upper.id!)).map((e) => e.name)).toEqual(['C', 'A'])
+
+    await setExerciseArchived(hidden.id!, false)
+    expect((await listExercises(upper.id!)).map((e) => e.name)).toEqual(['C', '隱', 'A'])
+    expect(a.id).toBeDefined()
   })
 })

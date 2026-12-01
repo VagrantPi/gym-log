@@ -1,27 +1,37 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useRef } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import Photo from '../components/Photo'
 import SetRow from '../components/SetRow'
-import { EQUIPMENT_LABELS } from '../constants'
-import { addSet, db, ensureSetLogs, equipmentOf, getLastPerformance, listExercises, listSetLogs } from '../db'
+import TodayList from '../components/TodayList'
+import { EQUIPMENT_LABELS, FREE_COLOR, FREE_LABEL } from '../constants'
+import { addSet, db, ensureSetLogs, equipmentOf, getLastPerformance, listSetLogs, sessionExercises } from '../db'
 import { formatDateLabel } from '../lib/date'
 import { EquipmentType, SessionType } from '../types'
 
 export default function Workout() {
   const params = useParams()
   const sessionId = Number(params.sessionId)
-  const index = Number(params.index)
   const navigate = useNavigate()
   const scroller = useRef<HTMLDivElement>(null)
+  const [sheet, setSheet] = useState<'closed' | 'list' | 'pick'>('closed')
 
   const data = useLiveQuery(async () => {
     const session = await db.sessions.get(sessionId)
-    if (!session || session.type !== SessionType.MENU) return { session, menu: undefined, exercises: [] }
-    const menu = await db.menus.get(session.menuId!)
-    return { session, menu, exercises: await listExercises(session.menuId!) }
+    if (!session || session.type === SessionType.REST) return { session, menu: undefined, exercises: [] }
+    const menu = session.menuId !== undefined ? await db.menus.get(session.menuId) : undefined
+    return { session, menu, exercises: await sessionExercises(session) }
+  }, [sessionId])
+  const doneCounts = useLiveQuery(async () => {
+    const counts = new Map<number, number>()
+    for (const l of await db.setLogs.where('sessionId').equals(sessionId).toArray())
+      if (l.done) counts.set(l.exerciseId, (counts.get(l.exerciseId) ?? 0) + 1)
+    return counts
   }, [sessionId])
 
+  // 清單剛增減時網址的 index 可能暫時超出範圍，畫面上先夾在範圍內
+  const total = data?.exercises.length ?? 0
+  const index = Math.max(0, Math.min(Number(params.index), total - 1))
   const exercise = data?.exercises[index]
   const exerciseId = exercise?.id
 
@@ -48,22 +58,60 @@ export default function Workout() {
   }, [index])
 
   if (!data) return null
-  if (!data.menu || data.exercises.length === 0)
+  const { menu, exercises, session } = data
+  const color = menu?.color ?? FREE_COLOR
+  const title = menu?.name ?? FREE_LABEL
+  const go = (i: number) => {
+    setSheet('closed')
+    navigate(`/session/${sessionId}/${i}`, { replace: true })
+  }
+  const todayList = sheet !== 'closed' && session && (
+    <TodayList
+      sessionId={sessionId}
+      exercises={exercises}
+      currentIndex={index}
+      doneCounts={doneCounts ?? new Map()}
+      menuName={menu?.name}
+      color={color}
+      startPicking={sheet === 'pick'}
+      onJump={go}
+      onReindex={(i) => navigate(`/session/${sessionId}/${i}`, { replace: true })}
+      onClose={() => setSheet('closed')}
+    />
+  )
+
+  if (!session || session.type === SessionType.REST)
     return (
       <div className="pt-safe flex h-full flex-col items-center justify-center gap-4 p-6 text-center text-zinc-400">
-        這份菜單還沒有器材
+        這天沒有訓練
         <Link to="/" className="text-orange-400">
           回日曆
         </Link>
       </div>
     )
-  if (!exercise) return <Navigate to={`/session/${sessionId}/0`} replace />
+  if (!exercise)
+    return (
+      <div className="pt-safe flex h-full flex-col items-center justify-center gap-5 p-6 text-center text-zinc-400">
+        <span className="rounded-full px-3 py-1 text-sm font-semibold text-black" style={{ background: color }}>
+          {title} · {formatDateLabel(session.date)}
+        </span>
+        今天的清單還沒有器材
+        <button
+          onClick={() => setSheet('pick')}
+          className="w-full max-w-xs rounded-2xl py-4 text-lg font-bold text-black"
+          style={{ background: color }}
+        >
+          ＋ 加器材
+        </button>
+        <Link to="/" className="text-zinc-400">
+          回日曆
+        </Link>
+        {todayList}
+      </div>
+    )
 
-  const { menu, exercises, session } = data
-  const total = exercises.length
   const isLast = index === total - 1
   const doneCount = logs?.filter((l) => l.done).length ?? 0
-  const go = (i: number) => navigate(`/session/${sessionId}/${i}`, { replace: true })
 
   return (
     <div className="fixed inset-0 flex flex-col bg-black">
@@ -75,8 +123,8 @@ export default function Workout() {
             <Link to="/" className="py-3 text-lg text-white/90" aria-label="離開">
               ✕
             </Link>
-            <span className="rounded-full px-3 py-1 text-sm font-semibold text-black" style={{ background: menu.color }}>
-              {menu.name} · {formatDateLabel(session!.date)}
+            <span className="rounded-full px-3 py-1 text-sm font-semibold text-black" style={{ background: color }}>
+              {title} · {formatDateLabel(session.date)}
             </span>
           </div>
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/80 to-transparent px-5 pb-4 pt-16">
@@ -89,7 +137,7 @@ export default function Workout() {
             <div className="mt-1 text-lg text-zinc-300">
               目標 {exercise.targetSets} 組 × {exercise.targetReps} 下
             </div>
-            <div className="text-lg font-semibold" style={{ color: menu.color }} data-testid="last-performance">
+            <div className="text-lg font-semibold" style={{ color }} data-testid="last-performance">
               {last
                 ? `${lastLabel}${equipment === EquipmentType.MACHINE ? ' ' : ''}${last.weight} kg × ${last.reps}（${formatDateLabel(last.date)}）`
                 : equipment === EquipmentType.MACHINE
@@ -114,7 +162,7 @@ export default function Workout() {
             </div>
           )}
           {logs?.map((log, i) => (
-            <SetRow key={log.id} log={log} number={i + 1} color={menu.color} canRemove={logs.length > 1} />
+            <SetRow key={log.id} log={log} number={i + 1} color={color} canRemove={logs.length > 1} />
           ))}
           {logs?.length !== 0 && logs?.every((l) => l.done) && (
             <button
@@ -135,14 +183,19 @@ export default function Workout() {
         >
           ‹ 上一個
         </button>
-        <span className="w-14 text-center text-sm tabular-nums text-zinc-400">
+        <button
+          onClick={() => setSheet('list')}
+          aria-label="今天的清單"
+          className="flex w-16 flex-col items-center rounded-xl py-1 text-sm tabular-nums text-zinc-300 active:bg-zinc-800"
+        >
+          <span className="text-lg leading-none">☰</span>
           {index + 1} / {total}
-        </span>
+        </button>
         {isLast ? (
           <button
             onClick={() => navigate('/')}
             className="flex-1 rounded-xl py-3 text-lg font-bold text-black"
-            style={{ background: menu.color }}
+            style={{ background: color }}
           >
             完成訓練
           </button>
@@ -152,6 +205,7 @@ export default function Workout() {
           </button>
         )}
       </nav>
+      {todayList}
     </div>
   )
 }

@@ -1,6 +1,8 @@
 export const SessionType = {
   MENU: 'MENU',
   REST: 'REST',
+  /** 沒有菜單，從空清單開始自己加器材 */
+  FREE: 'FREE',
 } as const
 export type SessionType = (typeof SessionType)[keyof typeof SessionType]
 
@@ -19,13 +21,19 @@ export interface Menu {
   color: string
   /** 封存後新的一天選不到，但過去紀錄照常顯示；沒有這個欄位視為未封存 */
   archived?: boolean
+  /** 引用器材庫的器材，陣列順序即器材順序；舊資料沒有這個欄位，開機時由 menuId/order 轉換 */
+  exerciseIds?: number[]
 }
 
 export interface Exercise {
   id?: number
-  menuId: number
-  order: number
+  /** 舊版欄位：器材屬於哪份菜單，只用來轉換舊資料 */
+  menuId?: number
+  /** 舊版欄位：在舊菜單裡的順序，只用來轉換舊資料 */
+  order?: number
   name: string
+  /** 封存後不出現在器材庫與選單，但過去紀錄照常顯示 */
+  archived?: boolean
   /** 使用者上傳的照片，優先顯示 */
   photo?: Blob
   /** 打包在網站裡的預設圖，public/ 底下的相對路徑 */
@@ -42,6 +50,10 @@ export interface Session {
   type: SessionType
   menuId?: number
   createdAt: number
+  /** 今天的器材清單（開始時從菜單存一份），陣列順序即今天的順序 */
+  exerciseIds?: number[]
+  /** 從菜單以外加進今天清單的器材，日曆顯示「上肢 +N」用 */
+  addedExerciseIds?: number[]
 }
 
 export interface SetLog {

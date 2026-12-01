@@ -1,5 +1,7 @@
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import Calendar from './pages/Calendar'
+import ExerciseEdit from './pages/ExerciseEdit'
+import Library from './pages/Library'
 import MenuDetail from './pages/MenuDetail'
 import MenuEdit from './pages/MenuEdit'
 import MenuList from './pages/MenuList'
@@ -9,6 +11,7 @@ import Workout from './pages/Workout'
 const TABS = [
   { to: '/', label: '日曆', icon: '📅' },
   { to: '/menus', label: '菜單', icon: '📋' },
+  { to: '/library', label: '器材', icon: '🏋️' },
   { to: '/settings', label: '設定', icon: '⚙️' },
 ] as const
 
@@ -21,6 +24,7 @@ function TabBar() {
         <NavLink
           key={t.to}
           to={t.to}
+          aria-label={t.label}
           end={t.to === '/'}
           className={({ isActive }) =>
             `flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${isActive ? 'text-orange-400' : 'text-zinc-400'}`
@@ -43,6 +47,8 @@ export default function App() {
         <Route path="/menu/:menuId" element={<MenuDetail />} />
         <Route path="/menu/:menuId/edit" element={<MenuEdit />} />
         <Route path="/session/:sessionId/:index" element={<Workout />} />
+        <Route path="/library" element={<Library />} />
+        <Route path="/exercise/:exerciseId" element={<ExerciseEdit />} />
         <Route path="/settings" element={<Settings />} />
       </Routes>
       <TabBar />

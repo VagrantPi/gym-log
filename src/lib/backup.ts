@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { BACKUP_VERSION } from '../constants'
-import { db } from '../db'
+import { db, migrateExerciseLists } from '../db'
 import { EquipmentType, SessionType } from '../types'
 import { blobToDataUrl, dataUrlToBlob } from './image'
 
@@ -8,14 +8,22 @@ const backupSchema = z.object({
   version: z.literal(BACKUP_VERSION),
   exportedAt: z.number(),
   menus: z.array(
-    z.object({ id: z.number(), name: z.string(), order: z.number(), color: z.string(), archived: z.boolean().optional() }),
+    z.object({
+      id: z.number(),
+      name: z.string(),
+      order: z.number(),
+      color: z.string(),
+      archived: z.boolean().optional(),
+      exerciseIds: z.array(z.number()).optional(),
+    }),
   ),
   exercises: z.array(
     z.object({
       id: z.number(),
-      menuId: z.number(),
-      order: z.number(),
+      menuId: z.number().optional(),
+      order: z.number().optional(),
       name: z.string(),
+      archived: z.boolean().optional(),
       photo: z.string().optional(),
       defaultPhoto: z.string().optional(),
       targetSets: z.number(),
@@ -27,9 +35,11 @@ const backupSchema = z.object({
     z.object({
       id: z.number(),
       date: z.string(),
-      type: z.enum([SessionType.MENU, SessionType.REST]),
+      type: z.enum([SessionType.MENU, SessionType.REST, SessionType.FREE]),
       menuId: z.number().optional(),
       createdAt: z.number(),
+      exerciseIds: z.array(z.number()).optional(),
+      addedExerciseIds: z.array(z.number()).optional(),
     }),
   ),
   setLogs: z.array(
@@ -77,4 +87,6 @@ export async function importBackup(text: string): Promise<void> {
     await db.sessions.bulkAdd(data.sessions)
     await db.setLogs.bulkAdd(data.setLogs)
   })
+  // 舊版備份沒有器材清單欄位，匯入後補上
+  await migrateExerciseLists()
 }

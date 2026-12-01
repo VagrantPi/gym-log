@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Page from '../components/Page'
-import { REST_COLOR, WEEKDAY_LABELS } from '../constants'
+import { FREE_COLOR, FREE_LABEL, REST_COLOR, WEEKDAY_LABELS } from '../constants'
 import { clearDay, db, setDayPlan } from '../db'
 import { formatDateLabel, monthGrid, toDateKey, todayKey } from '../lib/date'
 import { SessionType, type Menu, type Session } from '../types'
@@ -36,10 +36,20 @@ export default function Calendar() {
   const menuById = new Map(menus?.map((m) => [m.id!, m]))
   const sessionByDate = new Map(sessions?.map((s) => [s.date, s]))
 
-  const colorOf = (s?: Session) =>
-    s ? (s.type === SessionType.REST ? REST_COLOR : menuById.get(s.menuId!)?.color) : undefined
-  const labelOf = (s?: Session) =>
-    s ? (s.type === SessionType.REST ? '休息' : (menuById.get(s.menuId!)?.name ?? '已刪除菜單')) : undefined
+  const colorOf = (s?: Session) => {
+    if (!s) return undefined
+    if (s.type === SessionType.REST) return REST_COLOR
+    if (s.type === SessionType.FREE) return FREE_COLOR
+    return menuById.get(s.menuId!)?.color
+  }
+  const labelOf = (s?: Session) => {
+    if (!s) return undefined
+    if (s.type === SessionType.REST) return '休息'
+    if (s.type === SessionType.FREE) return FREE_LABEL
+    // 從菜單以外加進來的器材數，例如「上肢 +2」
+    const added = s.addedExerciseIds?.length ? ` +${s.addedExerciseIds.length}` : ''
+    return `${menuById.get(s.menuId!)?.name ?? '已刪除菜單'}${added}`
+  }
 
   const shiftMonth = (delta: number) => {
     const d = new Date(cursor.y, cursor.m + delta, 1)
@@ -51,7 +61,7 @@ export default function Calendar() {
     const changing = cur && (cur.type !== type || cur.menuId !== menu?.id)
     if (changing && selectedLogCount && !confirm(`這天已有 ${selectedLogCount} 組紀錄，改掉會刪除，確定？`)) return
     const id = await setDayPlan(selected, type, menu?.id)
-    if (type === SessionType.MENU) navigate(`/session/${id}/0`)
+    if (type !== SessionType.REST) navigate(`/session/${id}/0`)
   }
 
   const remove = async () => {
@@ -125,7 +135,7 @@ export default function Calendar() {
           )}
         </div>
 
-        {selectedSession?.type === SessionType.MENU && (
+        {selectedSession && selectedSession.type !== SessionType.REST && (
           <button
             onClick={() => navigate(`/session/${selectedSession.id}/0`)}
             className="mb-3 w-full rounded-xl py-3 text-lg font-semibold text-black"
@@ -148,6 +158,13 @@ export default function Calendar() {
               {m.name}
             </button>
           ))}
+          <button
+            onClick={() => choose(SessionType.FREE)}
+            className="rounded-xl border-2 py-3 font-semibold"
+            style={{ borderColor: FREE_COLOR, color: FREE_COLOR }}
+          >
+            {FREE_LABEL}
+          </button>
           <button
             onClick={() => choose(SessionType.REST)}
             className="rounded-xl border-2 py-3 font-semibold"

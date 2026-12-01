@@ -1,13 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useNavigate } from 'react-router-dom'
 import Page from '../components/Page'
-import { createMenu, db, listMenus, swapMenuOrder } from '../db'
+import { createMenu, listExercises, listMenus, swapMenuOrder } from '../db'
 
 export default function MenuList() {
   const navigate = useNavigate()
   const menus = useLiveQuery(async () => {
     const list = await listMenus({ archived: false })
-    return Promise.all(list.map(async (m) => ({ ...m, count: await db.exercises.where('menuId').equals(m.id!).count() })))
+    return Promise.all(list.map(async (m) => ({ ...m, count: (await listExercises(m.id!)).length })))
   }, [])
 
   const add = async () => navigate(`/menu/${await createMenu()}/edit`)

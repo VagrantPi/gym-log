@@ -3,6 +3,8 @@ import { EquipmentType } from './types'
 export const DB_NAME = 'gym-log'
 
 export const REST_COLOR = '#6b7280'
+export const FREE_COLOR = '#d4d4d8'
+export const FREE_LABEL = '自由訓練'
 
 export const MENU_COLORS = [
   '#f97316', // 橘
