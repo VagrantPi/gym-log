@@ -13,6 +13,10 @@ npm run build
 npx vite preview --port 4173 & npm run e2e   # iPhone 模擬完整流程
 npm run e2e:rest     # 組間倒數（假時鐘、替換震動與螢幕常亮）
 npm run e2e:backup   # 匯出→下載→清除→匯入來回，以及匯出失敗提示
+# Drive：用測試用 Client ID 另外 build，在 4174 埠跑（模擬 Google 登入與 Drive API，套正式 CSP）
+VITE_GOOGLE_CLIENT_ID=test-client.apps.googleusercontent.com VITE_NEW_SITE_URL=https://gym-log.example \
+  npx vite build --outDir /tmp/gymlog-dist-drive && npx vite preview --outDir /tmp/gymlog-dist-drive --port 4174 &
+npm run e2e:drive
 ```
 
 ## 使用
@@ -39,6 +43,8 @@ npm run e2e:backup   # 匯出→下載→清除→匯入來回，以及匯出失
 注意：seed 只在資料庫是空的時候套用，已經在用的手機要到「設定 → 清除所有資料」才會重新套用（先匯出備份）。
 
 ## 部署
+
+正式網址搬到 Cloudflare Pages（獨立來源，才開放 Google Drive），步驟見 [docs/setup-cloudflare-google.md](docs/setup-cloudflare-google.md)。
 
 push 到 `main` 會由 GitHub Actions 自動 build 並部署到 GitHub Pages（repo Settings → Pages → Source 選 GitHub Actions）。
 

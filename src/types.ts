@@ -97,3 +97,32 @@ export interface RestTimer {
   /** 時間到已經震動提醒過 */
   alerted: boolean
 }
+
+export const DriveAvailability = {
+  /** 還沒設定 Google Client ID */
+  NO_CLIENT: 'NO_CLIENT',
+  /** 在 github.io 共用來源上，基於安全不開放 */
+  SHARED_ORIGIN: 'SHARED_ORIGIN',
+  READY: 'READY',
+} as const
+export type DriveAvailability = (typeof DriveAvailability)[keyof typeof DriveAvailability]
+
+export interface DriveFile {
+  id: string
+  name: string
+  modifiedTime: string
+  size: number
+}
+
+/** 最後一次 Drive 備份的結果（存在 localStorage，不含任何授權） */
+export interface DriveBackupStatus {
+  at: number
+  ok: boolean
+  message: string
+}
+
+export const ToastKind = {
+  SUCCESS: 'SUCCESS',
+  ERROR: 'ERROR',
+} as const
+export type ToastKind = (typeof ToastKind)[keyof typeof ToastKind]

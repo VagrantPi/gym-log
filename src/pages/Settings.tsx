@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import DriveSection from '../components/DriveSection'
 import Page from '../components/Page'
 import { db, listMenus, seedIfEmpty, setMenuArchived } from '../db'
 import { downloadFile, exportBackup, formatBytes, importBackup } from '../lib/backup'
@@ -125,6 +126,8 @@ export default function Settings() {
         </button>
         {msg && <p className="text-center text-zinc-400">{msg}</p>}
       </div>
+
+      <DriveSection />
 
       {!!archived?.length && (
         <section className="mt-8">

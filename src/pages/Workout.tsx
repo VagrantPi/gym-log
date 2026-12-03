@@ -9,8 +9,9 @@ import { EQUIPMENT_LABELS, FREE_COLOR, FREE_LABEL } from '../constants'
 import { addSet, db, ensureSetLogs, equipmentOf, getLastPerformance, listSetLogs, sessionExercises } from '../db'
 import { formatDateLabel } from '../lib/date'
 import { useRestTimerState } from '../hooks/useRestTimer'
+import { driveAvailability, isDriveConnected, loadGis, runDriveBackup } from '../lib/googleDrive'
 import { formatRestClock, restSecondsOf, startRest } from '../lib/restTimer'
-import { EquipmentType, SessionType } from '../types'
+import { DriveAvailability, EquipmentType, SessionType } from '../types'
 
 export default function Workout() {
   const params = useParams()
@@ -60,6 +61,12 @@ export default function Workout() {
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 })
   }, [index])
+
+  // 連結過 Drive 就先載入登入元件，「完成訓練」時才能在同一個點擊裡要授權
+  const autoBackup = driveAvailability() === DriveAvailability.READY && isDriveConnected()
+  useEffect(() => {
+    if (autoBackup) loadGis().catch(() => {})
+  }, [autoBackup])
 
   if (!data) return null
   const { menu, exercises, session } = data
@@ -216,7 +223,11 @@ export default function Workout() {
         </button>
         {isLast ? (
           <button
-            onClick={() => navigate('/')}
+            onClick={() => {
+              // 先同步要授權再換頁；上傳在背景跑，結果用 toast 提示
+              if (autoBackup) void runDriveBackup()
+              navigate('/')
+            }}
             className="flex-1 rounded-xl py-3 text-lg font-bold text-black"
             style={{ background: color }}
           >

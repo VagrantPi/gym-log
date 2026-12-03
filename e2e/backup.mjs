@@ -5,8 +5,20 @@ import { chromium, devices } from 'playwright'
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:4173/'
 const PHOTO = new URL('../public/pwa-512x512.png', import.meta.url).pathname
+const headersFile = await readFile(new URL('../public/_headers', import.meta.url), 'utf8')
+const CSP = headersFile.match(/Content-Security-Policy: (.+)/)[1]
 const browser = await chromium.launch()
-const page = await (await browser.newContext({ ...devices['Pixel 7'], acceptDownloads: true })).newPage()
+const ctx = await browser.newContext({ ...devices['Pixel 7'], acceptDownloads: true, serviceWorkers: 'block' })
+// 套上正式的 CSP，確認照片匯出／匯入不會被擋
+await ctx.addInitScript(() => {
+  window.__csp = []
+  document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`))
+})
+await ctx.route(`${BASE}**`, async (route) => {
+  const res = await route.fetch()
+  await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': CSP } })
+})
+const page = await ctx.newPage()
 const step = (s) => console.log('✓', s)
 const status = page.locator('main p.text-center')
 
@@ -71,6 +83,9 @@ await page.getByRole('button', { name: '匯出備份' }).click()
 await status.filter({ hasText: '匯出失敗：模擬照片讀取失敗' }).waitFor()
 assert.equal(await page.getByRole('button', { name: '匯出備份' }).isEnabled(), true)
 step('匯出出錯時顯示「匯出失敗：原因」，按鈕可以再按')
+
+assert.deepEqual(await page.evaluate(() => window.__csp), [])
+step('全程（含照片匯出、匯入）沒有 CSP 違規')
 
 await browser.close()
 console.log('備份 E2E 全部通過')

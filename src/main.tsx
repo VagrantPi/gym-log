@@ -1,3 +1,5 @@
+// 要最先載入：其他模組會用到 zod
+import './lib/zodConfig.ts'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'

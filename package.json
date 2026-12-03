@@ -11,7 +11,8 @@
     "test": "vitest run",
     "e2e": "node e2e/flow.mjs",
     "e2e:rest": "node e2e/rest-timer.mjs",
-    "e2e:backup": "node e2e/backup.mjs"
+    "e2e:backup": "node e2e/backup.mjs",
+    "e2e:drive": "node e2e/drive.mjs"
   },
   "dependencies": {
     "dexie": "^4.4.7",

@@ -61,3 +61,12 @@ export const REST_TICK_MS = 250
 
 /** 下載用的暫存網址保留多久才釋放；Android 的下載是系統非同步處理，太早釋放會默默失敗 */
 export const DOWNLOAD_URL_TTL_MS = 60_000
+
+/** Drive 上保留的備份份數，多的從最舊的刪 */
+export const DRIVE_KEEP_BACKUPS = 10
+/** 只記「曾經連結過」，決定授權時要不要跳同意畫面；不存授權本身 */
+export const DRIVE_CONNECTED_KEY = 'gym-log:drive-connected'
+export const DRIVE_STATUS_KEY = 'gym-log:drive-status'
+/** 授權提前這麼久視為過期，避免上傳到一半失效 */
+export const TOKEN_EXPIRY_MARGIN_MS = 60_000
+export const TOAST_MS = 4000

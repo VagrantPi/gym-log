@@ -1,5 +1,8 @@
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import RestTimerBar from './components/RestTimerBar'
+import Toast from './components/Toast'
+import { NEW_SITE_URL } from './configs/site'
+import { isSharedOrigin } from './lib/site'
 import { RestTimerContext, useRestTimer } from './hooks/useRestTimer'
 import Calendar from './pages/Calendar'
 import ExerciseEdit from './pages/ExerciseEdit'
@@ -47,6 +50,16 @@ function Shell() {
   const floatingTimer = rest.timer && !pathname.startsWith('/session')
   return (
     <RestTimerContext.Provider value={rest}>
+      {NEW_SITE_URL && isSharedOrigin() && (
+        <div data-testid="moved-banner" className="pt-safe bg-amber-400 px-4 py-3 text-sm text-black">
+          已搬到新網址：
+          <a href={NEW_SITE_URL} className="font-bold underline">
+            {NEW_SITE_URL.replace(/^https?:\/\//, '')}
+          </a>
+          。請先到「設定」匯出備份，再到新網址匯入。
+        </div>
+      )}
+      <Toast />
       <Routes>
         <Route path="/" element={<Calendar />} />
         <Route path="/menus" element={<MenuList />} />
