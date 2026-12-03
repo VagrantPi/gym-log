@@ -3,47 +3,66 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Page from '../components/Page'
 import { db, listMenus, seedIfEmpty, setMenuArchived } from '../db'
-import { exportBackup, importBackup } from '../lib/backup'
+import { downloadFile, exportBackup, formatBytes, importBackup } from '../lib/backup'
 import { todayKey } from '../lib/date'
 
 export default function Settings() {
   const [persisted, setPersisted] = useState<boolean>()
   const [msg, setMsg] = useState('')
+  // 匯出分兩步：先準備檔案，再由使用者按「下載／分享」（新的點擊，瀏覽器才不會擋）
+  const [exportState, setExportState] = useState<'idle' | 'preparing' | 'ready'>('idle')
+  const [exportFile, setExportFile] = useState<File>()
   const archived = useLiveQuery(() => listMenus({ archived: true }), [])
 
   useEffect(() => {
     navigator.storage?.persisted?.().then(setPersisted)
   }, [])
 
-  const doExport = async () => {
-    const blob = await exportBackup()
-    const name = `gym-log-${todayKey()}.json`
-    const file = new File([blob], name, { type: 'application/json' })
-    // iOS 上用分享面板存到「檔案」最順；不支援時退回下載
-    if (navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file] })
-        return
-      } catch {
-        // 使用者取消分享
-        return
-      }
+  const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+  const prepareExport = async () => {
+    setMsg('')
+    setExportState('preparing')
+    try {
+      const blob = await exportBackup()
+      setExportFile(new File([blob], `gym-log-${todayKey()}.json`, { type: 'application/json' }))
+      setExportState('ready')
+    } catch (e) {
+      setExportState('idle')
+      setMsg(`匯出失敗：${errorText(e)}`)
     }
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = name
-    a.click()
-    URL.revokeObjectURL(a.href)
+  }
+
+  const doDownload = () => {
+    if (!exportFile) return
+    try {
+      downloadFile(exportFile)
+      setMsg('已開始下載，可在手機的「下載」資料夾找到')
+    } catch (e) {
+      setMsg(`下載失敗：${errorText(e)}`)
+    }
+  }
+
+  const canShare = !!exportFile && !!navigator.canShare?.({ files: [exportFile] })
+  const doShare = async () => {
+    if (!exportFile) return
+    try {
+      await navigator.share({ files: [exportFile] })
+    } catch (e) {
+      // 使用者自己關掉分享面板不算錯誤
+      if (e instanceof DOMException && e.name === 'AbortError') return
+      setMsg(`分享失敗：${errorText(e)}`)
+    }
   }
 
   const doImport = async (file?: File) => {
     if (!file) return
     if (!confirm('匯入會覆蓋目前所有資料，確定？')) return
     try {
-      await importBackup(await file.text())
-      setMsg('匯入完成')
+      const { menus, exercises, days } = await importBackup(await file.text())
+      setMsg(`匯入完成：${menus} 份菜單、${exercises} 個器材、${days} 天紀錄`)
     } catch (e) {
-      setMsg(`匯入失敗：${e instanceof Error ? e.message : String(e)}`)
+      setMsg(`匯入失敗：${errorText(e)}`)
     }
   }
 
@@ -63,12 +82,43 @@ export default function Settings() {
           {persisted === false && ' 系統尚未允許永久保存，請定期匯出備份。'}
           {persisted && ' 已啟用永久保存。'}
         </div>
-        <button onClick={doExport} className="w-full rounded-2xl bg-zinc-900 p-4 text-left text-lg">
-          匯出備份
+        <button
+          onClick={prepareExport}
+          disabled={exportState === 'preparing'}
+          className="w-full rounded-2xl bg-zinc-900 p-4 text-left text-lg disabled:opacity-60"
+        >
+          {exportState === 'preparing' ? '準備中…' : '匯出備份'}
         </button>
+        {exportState === 'ready' && exportFile && (
+          <div data-testid="export-ready" className="rounded-2xl border border-zinc-700 p-4">
+            <div className="text-sm text-zinc-400">備份檔已準備好</div>
+            <div className="mb-3 break-all text-base">
+              {exportFile.name} · {formatBytes(exportFile.size)}
+            </div>
+            <div className="flex gap-2">
+              <button onClick={doDownload} className="flex-1 rounded-xl bg-orange-500 py-3 font-semibold text-black">
+                下載檔案
+              </button>
+              {canShare && (
+                <button onClick={doShare} className="flex-1 rounded-xl bg-zinc-800 py-3">
+                  分享…
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         <label className="block w-full cursor-pointer rounded-2xl bg-zinc-900 p-4 text-lg">
           匯入備份
-          <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => doImport(e.target.files?.[0])} />
+          <input
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              void doImport(e.target.files?.[0])
+              // 同一個檔案再選一次也要觸發
+              e.target.value = ''
+            }}
+          />
         </label>
         <button onClick={doReset} className="w-full rounded-2xl bg-zinc-900 p-4 text-left text-lg text-red-400">
           清除所有資料

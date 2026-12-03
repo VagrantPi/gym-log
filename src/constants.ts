@@ -58,3 +58,6 @@ export const REST_TIMER_STORAGE_KEY = 'gym-log:rest-timer'
 /** 休息結束的震動節奏（ms）：震、停、震、停、震 */
 export const REST_DONE_VIBRATION = [400, 200, 400, 200, 400]
 export const REST_TICK_MS = 250
+
+/** 下載用的暫存網址保留多久才釋放；Android 的下載是系統非同步處理，太早釋放會默默失敗 */
+export const DOWNLOAD_URL_TTL_MS = 60_000

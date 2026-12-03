@@ -12,6 +12,7 @@ npm test             # 資料層單元測試
 npm run build
 npx vite preview --port 4173 & npm run e2e   # iPhone 模擬完整流程
 npm run e2e:rest     # 組間倒數（假時鐘、替換震動與螢幕常亮）
+npm run e2e:backup   # 匯出→下載→清除→匯入來回，以及匯出失敗提示
 ```
 
 ## 使用

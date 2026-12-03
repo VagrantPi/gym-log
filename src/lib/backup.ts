@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { BACKUP_VERSION } from '../constants'
+import { BACKUP_VERSION, DOWNLOAD_URL_TTL_MS } from '../constants'
 import { db, migrateExerciseLists } from '../db'
 import { EquipmentType, SessionType } from '../types'
 import { blobToDataUrl, dataUrlToBlob } from './image'
@@ -75,8 +75,14 @@ export async function exportBackup(): Promise<Blob> {
   return new Blob([JSON.stringify(data)], { type: 'application/json' })
 }
 
-/** 匯入會整個覆蓋現有資料 */
-export async function importBackup(text: string): Promise<void> {
+export interface ImportSummary {
+  menus: number
+  exercises: number
+  days: number
+}
+
+/** 匯入會整個覆蓋現有資料；回傳匯入的數量方便確認 */
+export async function importBackup(text: string): Promise<ImportSummary> {
   const data = backupSchema.parse(JSON.parse(text))
   const exercises = await Promise.all(
     data.exercises.map(async (e) => ({ ...e, photo: e.photo ? await dataUrlToBlob(e.photo) : undefined })),
@@ -90,4 +96,25 @@ export async function importBackup(text: string): Promise<void> {
   })
   // 舊版備份沒有器材清單欄位，匯入後補上
   await migrateExerciseLists()
+  return { menus: data.menus.length, exercises: data.exercises.length, days: data.sessions.length }
+}
+
+/** 觸發瀏覽器下載；連結要掛在頁面上，網址晚一點才釋放 */
+export function downloadFile(file: File): void {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(file)
+  a.download = file.name
+  a.style.display = 'none'
+  document.body.appendChild(a)
+  a.click()
+  setTimeout(() => {
+    URL.revokeObjectURL(a.href)
+    a.remove()
+  }, DOWNLOAD_URL_TTL_MS)
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
+  return `${(n / 1024 / 1024).toFixed(1)} MB`
 }
