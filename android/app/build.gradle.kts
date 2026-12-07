@@ -17,8 +17,10 @@ android {
         applicationId = "io.github.vagrantpi.gymlog"
         minSdk = 33
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        // GitHub Actions 傳入執行編號，每次發佈都比前一版大；本機 build 沒有傳就是 1
+        val build = providers.gradleProperty("GYMLOG_BUILD").orNull?.toInt() ?: 0
+        versionCode = 1 + build
+        versionName = "1.0.$build"
     }
 
     // 金鑰與密碼放在 ~/.gradle/gradle.properties，不進版控；沒設定時 release 不簽章
