@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.os.Build
 import android.os.Looper
+import android.os.VibratorManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.vagrantpi.gymlog.data.Exercise
@@ -51,7 +52,7 @@ class RestTimerTest {
         if (Build.VERSION.SDK_INT >= 36) assertTrue("符合 Live Update 條件", n.hasPromotableCharacteristics())
     }
 
-    @Test fun `時間到：換成只震動的高優先通知，只提醒一次`() {
+    @Test fun `時間到：換成無聲的高優先通知並直接震動，只提醒一次`() {
         timer.start(exercise, 3)
         val endAt = timer.state.value!!.endAt
         now = endAt
@@ -62,7 +63,9 @@ class RestTimerTest {
         val channel = notifications.getNotificationChannel(shown(RestNotifier.ID_FINISHED)!!.channelId)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
         assertNull(channel.sound)
-        assertArrayEquals(longArrayOf(0, 400, 200, 400, 200, 400), channel.vibrationPattern)
+        assertFalse("避免和直接震動重複", channel.shouldVibrate())
+        val vibrator = shadowOf(app.getSystemService(VibratorManager::class.java).defaultVibrator)
+        assertArrayEquals(longArrayOf(0, 400, 200, 400, 200, 400), vibrator.pattern)
         notifications.cancelAll()
         timer.onAlarm(endAt)
         assertNull(shown(RestNotifier.ID_FINISHED))

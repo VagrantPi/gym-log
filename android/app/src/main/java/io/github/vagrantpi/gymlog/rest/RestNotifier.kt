@@ -8,6 +8,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import io.github.vagrantpi.gymlog.MainActivity
 import io.github.vagrantpi.gymlog.R
@@ -24,23 +27,25 @@ fun openAppIntent(context: Context, s: RestState): PendingIntent = PendingIntent
 
 class RestNotifier(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
+    private val vibrator = context.getSystemService(VibratorManager::class.java).defaultVibrator
 
     init {
+        // 1.0.0 由通知頻道震動，靜音模式下不會震，改成下面的 vibrate()
+        manager.deleteNotificationChannel("rest_finished")
         manager.createNotificationChannels(
             listOf(
                 NotificationChannel(CHANNEL_RUNNING, "休息倒數", NotificationManager.IMPORTANCE_LOW),
-                // 只震動、不出聲
+                // 頻道本身無聲也不震，震動由 vibrate() 負責
                 NotificationChannel(CHANNEL_FINISHED, "休息結束", NotificationManager.IMPORTANCE_HIGH).apply {
                     setSound(null, null)
-                    enableVibration(true)
-                    vibrationPattern = VIBRATION
+                    enableVibration(false)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 },
             ),
         )
     }
 
-    val canRemind: Boolean
+    val canNotify: Boolean
         get() = manager.areNotificationsEnabled() &&
             manager.getNotificationChannel(CHANNEL_FINISHED)?.importance != NotificationManager.IMPORTANCE_NONE
 
@@ -97,16 +102,24 @@ class RestNotifier(private val context: Context) {
     fun showFinished(s: RestState) {
         manager.cancel(ID_RUNNING)
         manager.notify(ID_FINISHED, finishedNotification(s))
+        vibrate()
     }
 
+    /** 用途標成鬧鐘，靜音模式也會震，就算沒開通知也會震 */
+    private fun vibrate() = vibrator.vibrate(
+        VibrationEffect.createWaveform(VIBRATION, -1),
+        VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM),
+    )
+
     fun clear() {
+        vibrator.cancel()
         manager.cancel(ID_RUNNING)
         manager.cancel(ID_FINISHED)
     }
 
     companion object {
         const val CHANNEL_RUNNING = "rest_running"
-        const val CHANNEL_FINISHED = "rest_finished"
+        const val CHANNEL_FINISHED = "rest_finished_v2"
         private const val ACCENT = 0xFFF97316.toInt()
         const val ID_RUNNING = 1
         const val ID_FINISHED = 2

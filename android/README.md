@@ -4,21 +4,21 @@ Kotlin + Jetpack Compose，支援 Android 13 以上。功能和網頁版相同�
 
 ## 組間倒數怎麼做到背景準時
 
-- 時間到：`AlarmManager.setAlarmClock`，系統不會延後，app 被滑掉也會響。
+- 時間到：`AlarmManager.setAlarmClock`，系統不會延後，app 被滑掉也會響。震動用途標成鬧鐘，靜音模式也會震。
 - 倒數通知：系統計時器自己跳秒，沒有前景服務。Android 16 以上會要求升級成 Live Update，不支援時就是一般通知。
 - 系統設定的「強制停止」和重開機會取消進行中的倒數。
 
-## 自動發佈
+## 發佈
 
-改到 `android/` 的 push 會由 GitHub Actions 測試、build、簽章並發 Release。最新版固定下載網址：
-https://github.com/VagrantPi/gym-log/releases/latest/download/gym-log.apk
+```bash
+scripts/release.sh check     # 測試、build、簽章，在模擬器實測並截圖
+scripts/release.sh publish   # 看過截圖後，發佈剛才那一份 APK
+```
 
-repo 的 Settings → Secrets and variables → Actions 要有兩個 secret：
+最新版固定下載網址：https://github.com/VagrantPi/gym-log/releases/latest/download/gym-log.apk
 
-| 名稱 | 內容（指令會複製到剪貼簿，不會顯示） |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | `base64 -i ~/.android-keys/gymlog-release.p12 \| tr -d '\n' \| pbcopy` |
-| `ANDROID_KEYSTORE_PASSWORD` | `sed -n 's/^GYMLOG_KEYSTORE_PASSWORD=//p' ~/.gradle/gradle.properties \| tr -d '\n' \| pbcopy` |
+GitHub 不會重新 build，只把本機實測過的 APK 掛到 Releases，所以金鑰不用離開這台電腦。
+模擬器由 `scripts/emulator.sh` 管理，一小時沒有開發動作會自動關閉。
 
 ## 建置
 

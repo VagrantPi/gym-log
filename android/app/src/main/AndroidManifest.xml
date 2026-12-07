@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 組間倒數要準時響；Android 13 起自動授予 -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Android 16 以上的 Live Update -->

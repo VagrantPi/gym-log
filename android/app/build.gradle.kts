@@ -17,7 +17,7 @@ android {
         applicationId = "io.github.vagrantpi.gymlog"
         minSdk = 33
         targetSdk = 37
-        // GitHub Actions 傳入執行編號，每次發佈都比前一版大；本機 build 沒有傳就是 1
+        // release.sh 傳入 commit 總數，每次發佈都比前一版大
         val build = providers.gradleProperty("GYMLOG_BUILD").orNull?.toInt() ?: 0
         versionCode = 1 + build
         versionName = "1.0.$build"

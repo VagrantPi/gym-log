@@ -65,10 +65,10 @@ fun RestBar(app: GymApp) {
             SmallAction("+$REST_ADJUST_STEP 秒", { app.adjustRest(REST_ADJUST_STEP) }, color = Palette.Text)
             SmallAction("跳過", app.restTimer::dismiss)
         }
-        if (!app.restNotifier.canRemind) {
+        if (!app.restNotifier.canNotify) {
             val context = LocalContext.current
             Text(
-                "通知沒有開啟，切到背景時不會提醒。點這裡開啟", color = Palette.Accent, fontSize = 13.sp,
+                "通知沒有開啟，切到背景只會震動，看不到倒數。點這裡開啟", color = Palette.Accent, fontSize = 13.sp,
                 modifier = Modifier.clickable {
                     context.startActivity(
                         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),

@@ -238,7 +238,7 @@ private fun ExercisePage(
                 if (rest?.finished != false) {
                     BigButton("⏱ 休息 ${formatClock(exercise.rest * 1000L)}", {
                         app.restTimer.start(exercise, session.id)
-                        if (!app.restNotifier.canRemind) askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        if (!app.restNotifier.canNotify) askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }, Modifier.weight(1f), border = color, color = color)
                 }
                 if (sets.isNotEmpty() && sets.all { it.done }) {

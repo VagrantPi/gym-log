@@ -1,0 +1,20 @@
+# 由 release.sh 放進 apk 分支。只把已簽章、已實測的 APK 掛到 Releases，不 build
+name: Publish APK
+on:
+  push:
+    branches: ['apk']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(cat version)
+          gh release create "android-v$VERSION" gym-log.apk --repo "$GITHUB_REPOSITORY" --target "$(cat commit)" --latest \
+            --title "Android $VERSION" --notes "下載 gym-log.apk 安裝（Android 13 以上）。可以直接覆蓋舊版，資料會保留。"
