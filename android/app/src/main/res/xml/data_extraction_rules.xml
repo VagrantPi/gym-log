@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 系統自動備份上限 25 MB：雲端只備份資料庫；換手機直接傳輸時連照片一起 -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="." />
+        <include domain="file" path="photos" />
+    </device-transfer>
+</data-extraction-rules>

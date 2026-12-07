@@ -54,3 +54,7 @@ push 到 `main` 會由 GitHub Actions 自動 build 並部署到 GitHub Pages（r
 - 整個 app 是單一 JS bundle，舊頁面在新 SW 接手後不會去抓已被清掉的 chunk。
 - 改資料結構時避免升 IndexedDB 版本；需要整理舊資料就像 `cleanupLegacyOpenSets` 一樣，在啟動時跑一次並用 localStorage 記號防止重跑。
 - 數字輸入是打字當下就寫入 IndexedDB，app 被關掉或重新載入也不會丟。
+
+## Android 原生版
+
+切到背景也會準時提醒的 Kotlin 版在 [android/](android/README.md)，備份檔和網頁版互通。
