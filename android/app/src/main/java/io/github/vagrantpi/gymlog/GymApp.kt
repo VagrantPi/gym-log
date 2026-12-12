@@ -9,6 +9,7 @@ import io.github.vagrantpi.gymlog.data.GymRepository
 import io.github.vagrantpi.gymlog.rest.RestAlarm
 import io.github.vagrantpi.gymlog.rest.RestNotifier
 import io.github.vagrantpi.gymlog.rest.RestTimer
+import io.github.vagrantpi.gymlog.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,6 +27,7 @@ class GymApp : Application() {
     val backup by lazy { BackupManager(repository, photos) }
     val restNotifier by lazy { RestNotifier(this) }
     val restTimer by lazy { RestTimer(this, RestAlarm(this), restNotifier) }
+    val updater by lazy { Updater(this) }
 
     /** 調整倒數，並記成這個器材之後的休息秒數 */
     fun adjustRest(deltaSec: Int): Job = scope.launch {

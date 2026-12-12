@@ -1,12 +1,23 @@
 # gym-log Android
 
-Kotlin + Jetpack Compose，支援 Android 13 以上。功能和網頁版相同（Google Drive 尚未加入），備份檔互通。
+Kotlin + Jetpack Compose（Material 3 Expressive），支援 Android 13 以上。可以匯入舊網頁版的備份檔。
+
+## 介面
+
+- 主題在 `ui/Theme.kt`：石墨黑底、單一熔鐵橘，畫面程式碼只用配色角色，不直接寫色碼。
+- 字體內嵌在 `res/font/`（OFL 授權，授權檔在 `licenses/`）：大數字用 Big Shoulders Display，倒數和資料用 Google Sans Code，中文用系統字。
+- 圖示是 `res/drawable/ic_*.xml` 的線條向量圖；`ic_dumbbell` 是通知列小圖示，維持實心。
+- 設計規則參考 `.claude/skills/android-design`（本機，不進版控）。
+
+## 檢查更新
+
+「設定 → 檢查更新」讀 GitHub Releases 的最新版（tag `android-v1.0.N`，N 和 versionCode - 1 比較），下載 `gym-log.apk` 到 cache，確認套件名稱和版本後交給系統安裝程式。系統一定會跳確認畫面；簽章不同的 APK 會被拒絕。只有這個功能會連網（`INTERNET`、`REQUEST_INSTALL_PACKAGES`）。
 
 ## 組間倒數怎麼做到背景準時
 
 - 時間到：`AlarmManager.setAlarmClock`，系統不會延後，app 被滑掉也會響。震動用途標成鬧鐘，靜音模式也會震。
 - 倒數通知：系統計時器自己跳秒，沒有前景服務。Android 16 以上會要求升級成 Live Update，不支援時就是一般通知。
-- 系統設定的「強制停止」和重開機會取消進行中的倒數。
+- 系統設定的「強制停止」和重開機會清掉系統鬧鐘；下次打開 app 時，還沒到點的倒數會重新排鬧鐘，剛過點的立刻提醒。
 
 ## 發佈
 
@@ -32,4 +43,4 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 簽章金鑰不在 repo 裡，在 `~/.gradle/gradle.properties` 設定 `GYMLOG_KEYSTORE` 和 `GYMLOG_KEYSTORE_PASSWORD`。更新一定要用同一把金鑰；弄丟就只能移除重裝，資料要先匯出。本機要裝到已有發佈版的手機時，加 `-PGYMLOG_BUILD=<比手機上大的編號>`，否則會被當成降版。
 
-測試加 `-Proborazzi.test.record=true` 會把各畫面截圖存到 `app/build/shots/`。`src/test/resources/pwa-backup.json` 是網頁版實際匯出的測試資料。
+測試加 `-Proborazzi.test.record=true` 會把各畫面截圖存到 `app/build/shots/`。`src/test/resources/pwa-backup.json` 是舊網頁版實際匯出的測試資料，確保舊備份一直匯入得了。

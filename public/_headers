@@ -1,8 +1,0 @@
-# Cloudflare Pages 的回應標頭（GitHub Pages 會忽略這個檔案）
-# CSP 的 Google 網址依 Google Identity Services 官方文件；改這裡要同步 src/configs/google.ts
-/*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; connect-src 'self' data: https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
-  Cross-Origin-Opener-Policy: same-origin-allow-popups
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: no-referrer
-  Permissions-Policy: camera=(), microphone=(), geolocation=()

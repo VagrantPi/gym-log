@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** 所有資料規則都在這裡；行為與 PWA 的 src/db.ts 一致 */
+/** 所有資料規則都在這裡 */
 class GymRepository(private val db: GymDatabase, private val now: () -> Long = System::currentTimeMillis) {
     private val dao = db.dao()
 

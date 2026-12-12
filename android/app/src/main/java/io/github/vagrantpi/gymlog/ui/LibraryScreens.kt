@@ -51,6 +51,12 @@ import io.github.vagrantpi.gymlog.data.GymData
 import io.github.vagrantpi.gymlog.data.MIN_REST_SECONDS
 import java.io.File
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
+import io.github.vagrantpi.gymlog.R
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.MaterialTheme
 
 @Composable
 fun LibraryScreen(app: GymApp, data: GymData, open: (Long) -> Unit) = Page("器材") {
@@ -61,26 +67,19 @@ fun LibraryScreen(app: GymApp, data: GymData, open: (Long) -> Unit) = Page("器�
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         data.library(archived = false).filter { q in it.name }.forEach { e ->
             Card(Modifier.testTag("library-${e.name}"), { open(e.id) }) {
-                Thumb(e.photo, e.name)
-                Column(Modifier.weight(1f)) {
-                    Text(e.name.ifEmpty { "（未命名）" }, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Thumb(e.photo, e.name, 72.dp)
+                Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+                    Text(e.name.ifEmpty { "（未命名）" }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val menus = data.menusUsing(e.id)
-                    if (menus.isEmpty()) Text("沒有在任何菜單", color = Palette.Faint, fontSize = 12.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        menus.forEach {
-                            Text(
-                                it.name, color = Color.Black, fontSize = 12.sp, maxLines = 1,
-                                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(hexColor(it.color)).padding(horizontal = 6.dp),
-                            )
-                        }
-                    }
-                    Text(lastText(data.lastPerformance(e.id)), color = Palette.Dim, fontSize = 14.sp)
+                    if (menus.isEmpty()) Text("沒有在任何菜單", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { menus.forEach { Tag(it.name, hexColor(it.color)) } }
+                    Text(lastText(data.lastPerformance(e.id)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         BigButton(
-            "＋ 新增器材" + if (q.isEmpty()) "" else "「$q」", { app.scope.launch { open(app.repository.createExercise(q)) } },
-            Modifier.fillMaxWidth(), border = Palette.Outline,
+            "新增器材" + if (q.isEmpty()) "" else "「$q」", { app.scope.launch { open(app.repository.createExercise(q)) } },
+            Modifier.fillMaxWidth(), Emphasis.Outline, R.drawable.ic_add,
         )
     }
     val archived = data.library(archived = true)
@@ -89,8 +88,8 @@ fun LibraryScreen(app: GymApp, data: GymData, open: (Long) -> Unit) = Page("器�
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             archived.forEach { e ->
                 Card {
-                    Text(e.name.ifEmpty { "（未命名）" }, fontSize = 18.sp, modifier = Modifier.weight(1f))
-                    SmallAction("還原", { app.scope.launch { app.repository.updateExercise(e.id) { it.copy(archived = false) } } }, color = Palette.Accent)
+                    Text(e.name.ifEmpty { "（未命名）" }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    SmallAction("還原", { app.scope.launch { app.repository.updateExercise(e.id) { it.copy(archived = false) } } })
                 }
             }
         }
@@ -112,12 +111,12 @@ fun ExerciseEditScreen(app: GymApp, data: GymData, id: Long, back: () -> Unit) {
                 Card(onClick = toggle) {
                     Checkbox(included, { toggle() }, Modifier.semantics { contentDescription = "放在${m.name}" })
                     Dot(hexColor(m.color))
-                    Text(m.name, fontSize = 18.sp)
+                    Text(m.name, style = MaterialTheme.typography.titleMedium)
                 }
             }
             BigButton(
                 if (e.archived) "還原這個器材" else "封存這個器材", { if (e.archived) archive(false) else archiving = true },
-                Modifier.fillMaxWidth(), fill = Palette.Card, color = if (e.archived) Palette.Accent else Palette.Dim,
+                Modifier.fillMaxWidth(), Emphasis.Quiet, danger = !e.archived,
             )
         }
     }
@@ -133,7 +132,7 @@ fun ExerciseEditScreen(app: GymApp, data: GymData, id: Long, back: () -> Unit) {
 @Composable
 fun ExerciseEditor(app: GymApp, e: Exercise, hint: String, actions: @Composable RowScope.() -> Unit = {}) {
     fun save(change: (Exercise) -> Exercise) = app.scope.launch { app.repository.updateExercise(e.id, change) }
-    Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.Card).padding(12.dp)) {
+    Column(Modifier.clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PhotoField(app, e)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -173,12 +172,15 @@ private fun PhotoField(app: GymApp, e: Exercise) {
     val pick = rememberLauncherForActivityResult(PickVisualMedia()) { it?.let(::use) }
     val take = rememberLauncherForActivityResult(TakePicture()) { ok -> if (ok) use(cameraUri()) }
 
-    Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable { menu = true }) {
+    Box(Modifier.size(96.dp).clip(MaterialTheme.shapes.medium).clickable { menu = true }.semantics(mergeDescendants = true) { contentDescription = if (e.photo != null) "換照片" else "加照片" }) {
         Thumb(e.photo, e.name, 96.dp)
-        Text(
-            status ?: if (e.photo != null) "換照片" else "加照片", fontSize = 12.sp,
-            modifier = Modifier.align(Alignment.BottomCenter).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 8.dp, vertical = 2.dp),
-        )
+        Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(vertical = 4.dp),
+            Arrangement.Center, Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_camera), null, Modifier.size(14.dp))
+            Text(" " + (status ?: if (e.photo != null) "換照片" else "加照片"), style = MaterialTheme.typography.labelSmall)
+        }
         DropdownMenu(menu, { menu = false }) {
             DropdownMenuItem({ Text("拍照") }, { menu = false; runCatching { take.launch(cameraUri()) }.onFailure { status = "沒有相機" } })
             DropdownMenuItem({ Text("從相簿選") }, { menu = false; pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) })
@@ -196,26 +198,26 @@ fun ExercisePicker(app: GymApp, data: GymData, exclude: List<Long>, onClose: () 
         val shown = library.filter { it.id !in exclude && q in it.name }
         val inMenus = data.activeMenus.flatMap { it.exerciseIds }.toSet()
         val sections = data.activeMenus.map { m -> Triple(m.name, hexColor(m.color), shown.filter { it.id in m.exerciseIds }) } +
-            Triple("沒有在任何菜單", Palette.Faint, shown.filter { it.id !in inMenus })
-        Column(Modifier.fillMaxSize().background(Palette.Background).systemBarsPadding().imePadding().padding(12.dp)) {
+            Triple("沒有在任何菜單", MaterialTheme.colorScheme.outline, shown.filter { it.id !in inMenus })
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).systemBarsPadding().imePadding().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextInput("", "搜尋，或輸入新器材名稱", { query = it }, Modifier.weight(1f), label = "搜尋器材")
                 SmallAction("取消", onClose)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 if (q.isNotEmpty() && library.none { it.name == q }) {
-                    BigButton("＋ 新增「$q」", { app.scope.launch { onPick(app.repository.createExercise(q)) } }, Modifier.fillMaxWidth().padding(top = 12.dp), border = Palette.Outline)
+                    BigButton("新增「$q」", { app.scope.launch { onPick(app.repository.createExercise(q)) } }, Modifier.fillMaxWidth().padding(top = 12.dp), Emphasis.Primary, R.drawable.ic_add)
                 }
-                if (library.isEmpty() && q.isEmpty()) Text("器材庫是空的，輸入名稱新增一個", color = Palette.Faint, modifier = Modifier.padding(24.dp))
+                if (library.isEmpty() && q.isEmpty()) Text("器材庫是空的，輸入名稱新增一個", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
                 sections.filter { it.third.isNotEmpty() }.forEach { (title, color, items) ->
                     Row(Modifier.padding(top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Dot(color, 10.dp)
-                        Text(title, color = Palette.Dim, fontSize = 14.sp)
+                        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     items.forEach { e ->
                         Card(Modifier.padding(bottom = 4.dp).testTag("pick-${e.name}"), { onPick(e.id) }) {
                             Thumb(e.photo, e.name, 48.dp)
-                            Text(e.name.ifEmpty { "（未命名）" }, fontSize = 16.sp)
+                            Text(e.name.ifEmpty { "（未命名）" }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

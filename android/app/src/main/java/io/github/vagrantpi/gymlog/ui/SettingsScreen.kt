@@ -25,6 +25,21 @@ import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
+import io.github.vagrantpi.gymlog.R
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.MaterialTheme
+import java.io.File
+import io.github.vagrantpi.gymlog.update.Release
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun SettingsScreen(app: GymApp, data: GymData, openMenu: (Long) -> Unit) {
@@ -62,12 +77,16 @@ fun SettingsScreen(app: GymApp, data: GymData, openMenu: (Long) -> Unit) {
 
     Page("設定") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Card { Text("資料存在這支手機裡。可以匯入網頁版的備份，匯出的檔案網頁版也讀得回去。", color = Palette.Dim, fontSize = 14.sp) }
-            Card(onClick = { if (!busy) export.launch("gym-log-${LocalDate.now()}.json") }) { Text("匯出備份", fontSize = 18.sp) }
+            Text(
+                "資料只存在這支手機裡。換手機或重灌前先匯出備份；舊網頁版匯出的備份檔也能匯入。",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Card(onClick = { if (!busy) export.launch("gym-log-${LocalDate.now()}.json") }) { SettingText("匯出備份", "存成一個 .json 檔") }
             // 有些檔案管理員會把 .json 標成其他類型，所以不限制
-            Card(onClick = { if (!busy) open.launch(arrayOf("*/*")) }) { Text("匯入備份", fontSize = 18.sp) }
-            Card(onClick = { if (!busy) resetting = true }) { Text("清除所有資料", fontSize = 18.sp, color = Palette.Danger) }
-            if (message.isNotEmpty()) Text(message, color = Palette.Dim)
+            Card(onClick = { if (!busy) open.launch(arrayOf("*/*")) }) { SettingText("匯入備份", "會覆蓋目前所有資料") }
+            UpdateCard(app)
+            Card(onClick = { if (!busy) resetting = true }) { SettingText("清除所有資料", "菜單、照片與紀錄都會刪除", danger = true) }
+            if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp))
         }
         if (data.archivedMenus.isNotEmpty()) {
             SectionTitle("已封存的菜單")
@@ -75,8 +94,8 @@ fun SettingsScreen(app: GymApp, data: GymData, openMenu: (Long) -> Unit) {
                 data.archivedMenus.forEach { m ->
                     Card {
                         Dot(hexColor(m.color))
-                        Text(m.name, Modifier.weight(1f).clickable { openMenu(m.id) }, fontSize = 18.sp)
-                        SmallAction("還原", { app.scope.launch { app.repository.updateMenu(m.id) { it.copy(archived = false) } } }, color = Palette.Accent)
+                        Text(m.name, Modifier.weight(1f).clickable { openMenu(m.id) }, style = MaterialTheme.typography.titleMedium)
+                        SmallAction("還原", { app.scope.launch { app.repository.updateMenu(m.id) { it.copy(archived = false) } } })
                     }
                 }
             }
@@ -103,5 +122,76 @@ fun SettingsScreen(app: GymApp, data: GymData, openMenu: (Long) -> Unit) {
                 "已清除"
             }
         }) { resetting = false }
+    }
+}
+
+@Composable
+private fun RowScope.SettingText(title: String, detail: String, danger: Boolean = false, highlight: Boolean = false) = Column(Modifier.weight(1f)) {
+    Text(
+        title, style = MaterialTheme.typography.titleMedium,
+        color = when {
+            danger -> MaterialTheme.colorScheme.error
+            highlight -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurface
+        },
+    )
+    Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+private sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data object Latest : UpdateState
+    data class Available(val release: Release) : UpdateState
+    data class Downloading(val release: Release, val progress: Float) : UpdateState
+    data class Ready(val apk: File) : UpdateState
+    data class Failed(val message: String) : UpdateState
+}
+
+/** 檢查 GitHub 上的新版，下載後交給系統安裝（系統會跳確認畫面） */
+@Composable
+private fun UpdateCard(app: GymApp) {
+    val updater = app.updater
+    val context = LocalContext.current
+    var state by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
+    fun install(apk: File) {
+        if (updater.canInstall()) context.startActivity(updater.installIntent(apk))
+        else context.startActivity(updater.allowInstallIntent())
+    }
+    fun run() {
+        when (val s = state) {
+            UpdateState.Checking, is UpdateState.Downloading -> return
+            is UpdateState.Available -> app.scope.launch {
+                state = UpdateState.Downloading(s.release, 0f)
+                state = try {
+                    val apk = updater.download(s.release) { p -> app.scope.launch { if (state is UpdateState.Downloading) state = UpdateState.Downloading(s.release, p) } }
+                    install(apk)
+                    UpdateState.Ready(apk)
+                } catch (e: Exception) {
+                    UpdateState.Failed("下載失敗：${e.message ?: e.javaClass.simpleName}")
+                }
+            }
+            is UpdateState.Ready -> install(s.apk)
+            else -> app.scope.launch {
+                state = UpdateState.Checking
+                state = try {
+                    updater.check()?.let { UpdateState.Available(it) } ?: UpdateState.Latest
+                } catch (e: Exception) {
+                    UpdateState.Failed("檢查失敗：${e.message ?: e.javaClass.simpleName}，確認有連上網路")
+                }
+            }
+        }
+    }
+    val (title, detail) = when (val s = state) {
+        UpdateState.Idle -> "檢查更新" to "目前版本 1.0.${updater.installedBuild}"
+        UpdateState.Checking -> "檢查中…" to "目前版本 1.0.${updater.installedBuild}"
+        UpdateState.Latest -> "已經是最新版" to "目前版本 1.0.${updater.installedBuild}"
+        is UpdateState.Available -> "下載並更新到 ${s.release.name}" to "目前版本 1.0.${updater.installedBuild}，資料會保留"
+        is UpdateState.Downloading -> "下載中 ${(s.progress * 100).toInt()}%" to "更新到 ${s.release.name}"
+        is UpdateState.Ready -> "安裝新版" to "第一次要先允許安裝，允許後回來再按一次"
+        is UpdateState.Failed -> "再檢查一次" to s.message
+    }
+    Card(onClick = ::run) {
+        SettingText(title, detail, highlight = state is UpdateState.Available || state is UpdateState.Ready)
     }
 }

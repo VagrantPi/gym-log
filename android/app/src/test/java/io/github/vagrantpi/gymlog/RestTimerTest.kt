@@ -92,14 +92,36 @@ class RestTimerTest {
         timer.start(exercise, 3)
         val revived = newTimer()
         assertEquals(timer.state.value, revived.state.value)
-        revived.discardIfMissed()
+        revived.restore()
         assertNotNull(revived.state.value)
         now += 120_000
-        revived.discardIfMissed()
+        revived.restore()
         assertNull(revived.state.value)
         assertNull(alarmAt())
         assertNull(shown(RestNotifier.ID_RUNNING))
         assertNull(newTimer().state.value)
+    }
+
+    @Test fun `重開機或強制停止清掉鬧鐘後打開 app：沒到點就補排鬧鐘，剛過點就立刻提醒`() {
+        timer.start(exercise, 3)
+        val endAt = timer.state.value!!.endAt
+        // 模擬系統清掉鬧鐘和通知
+        RestAlarm(app).cancel()
+        notifications.cancelAll()
+        assertNull(alarmAt())
+
+        val revived = newTimer()
+        revived.restore()
+        assertEquals(endAt, alarmAt())
+        assertNotNull(shown(RestNotifier.ID_RUNNING))
+        revived.restore()
+        assertEquals("重複呼叫不會多排", endAt, alarmAt())
+
+        RestAlarm(app).cancel()
+        now = endAt + 2_000
+        revived.restore()
+        assertTrue(revived.state.value!!.finished)
+        assertNotNull(shown(RestNotifier.ID_FINISHED))
     }
 
     @Test fun `通知按鈕與鬧鐘廣播走到接收器，調整會記到器材`() {

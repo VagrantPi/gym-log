@@ -4,7 +4,7 @@ import io.github.vagrantpi.gymlog.data.EquipmentType
 import io.github.vagrantpi.gymlog.data.SessionType
 import kotlinx.serialization.Serializable
 
-/** 與 PWA 的 src/lib/backup.ts version 1 相同；PWA 不接受 null，所以沒有值的欄位不輸出 */
+/** 舊網頁版的備份格式 version 1，舊備份檔要一直匯入得了；沒有值的欄位不輸出（舊網頁版不接受 null） */
 const val BACKUP_VERSION = 1
 
 @Serializable
@@ -23,7 +23,7 @@ data class BackupMenu(
     val archived: Boolean? = null, val exerciseIds: List<Long>? = null,
 )
 
-/** menuId、order 是 PWA 舊版欄位，只用來轉換舊備份 */
+/** menuId、order 是舊網頁版早期的欄位，只用來轉換舊備份 */
 @Serializable
 data class BackupExercise(
     val id: Long, val menuId: Long? = null, val order: Int? = null, val name: String, val archived: Boolean? = null,
@@ -37,7 +37,7 @@ data class BackupSession(
     val exerciseIds: List<Long>? = null, val addedExerciseIds: List<Long>? = null,
 )
 
-/** reps 用 Double：PWA 可以輸入小數 */
+/** reps 用 Double：舊網頁版可以輸入小數 */
 @Serializable
 data class BackupSetLog(
     val id: Long, val sessionId: Long, val exerciseId: Long, val setIndex: Int, val weight: Double, val reps: Double,

@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        (application as GymApp).restTimer.discardIfMissed()
+        (application as GymApp).restTimer.restore()
     }
 
     private fun readTarget(intent: Intent) {

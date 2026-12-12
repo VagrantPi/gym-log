@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -48,7 +49,7 @@ class AppFlowTest {
     private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("build/shots/$name.png") }
 
     @Test fun `建立器材、訓練、倒數、加器材到日曆標示`() {
-        tap("菜單"); tap("上肢"); tap("編輯"); scrollTap("＋ 新增器材")
+        tap("菜單"); tap("上肢"); tap("編輯"); scrollTap("新增器材")
         type("器材 1 名稱", "胸推機")
         shot("1-menu-edit")
         tap("日曆")
@@ -65,13 +66,15 @@ class AppFlowTest {
         scrollTapDesc("完成這組")
         wait(hasTestTag("set-done-1") and hasText("43.5 kg × 10 下"))
 
-        scrollTap("＋ 加一組"); scrollTap("啞鈴")
+        // 還沒到目標組數，完成後自動展開第 2 組
+        scrollTap("啞鈴")
         rule.waitUntil(10_000) { data().logs.any { it.equipment.name == "DUMBBELL" && it.weight == 0.0 } }
         type("重量", "14"); scrollTapDesc("完成這組")
         wait(hasTestTag("set-done-2") and hasText("14 kg × 10 下"))
 
-        scrollTap("⏱ 休息 1:00")
+        scrollTap("休息 1:00")
         wait(hasText("組間休息 · 胸推機"))
+        tap("組間休息 · 胸推機")  // 展開才看得到 ±15 秒
         tap("+15 秒")
         rule.waitUntil(10_000) { data().exercises.single().restSeconds == 75 }
         shot("4-resting")
@@ -81,17 +84,17 @@ class AppFlowTest {
         tap("休息結束！")
 
         rule.onNodeWithContentDescription("今天的清單").performClick()
-        tap("＋ 加器材"); type("搜尋器材", "深蹲"); tap("＋ 新增「深蹲」")
+        tap("加器材"); type("搜尋器材", "深蹲"); tap("新增「深蹲」")
         wait(hasTestTag("exercise-name") and hasText("深蹲"))
         rule.onNodeWithContentDescription("今天的清單").performClick()
         wait(hasTestTag("today-1"))
         shot("6-today")
         // 正在做的器材排序後仍停在它
-        rule.onNodeWithContentDescription("深蹲上移").performClick()
+        rule.onNodeWithTag("today-1").performCustomAccessibilityActionWithLabel("上移")
         wait(hasTestTag("today-0") and hasText("深蹲"))
         rule.onNodeWithTag("today-0").performClick()
         wait(hasTestTag("exercise-name") and hasText("深蹲"))
-        tap("下一個 ›"); wait(hasTestTag("exercise-name") and hasText("胸推機"))
+        tap("下一個"); wait(hasTestTag("exercise-name") and hasText("胸推機"))
         tap("完成訓練")
         wait(hasTestTag("day-${LocalDate.now()}") and hasText("上肢 +1"))
         wait(hasText("繼續訓練（已完成 2 組）"))
@@ -104,7 +107,7 @@ class AppFlowTest {
         rule.onNodeWithTag("library-胸推機").performClick()
         wait(hasContentDescription("休息秒") and hasText("75"))
         shot("9-exercise")
-        assertEquals(listOf(43.5, 14.0), data().sets(1, 1).map { it.weight })
+        assertEquals(listOf(43.5, 14.0), data().sets(1, 1).filter { it.done }.map { it.weight })
         tap("設定"); wait(hasText("匯出備份")); shot("10-settings")
     }
 }

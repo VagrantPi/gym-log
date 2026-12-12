@@ -71,10 +71,10 @@ sh(f"am start -W -n {PKG}/.MainActivity")
 find("健身紀錄")
 shot("1-calendar")
 tap("自由訓練")
-tap("＋ 加器材")
+tap("加器材")
 tap("搜尋器材")
 sh("input text Squat")
-tap("＋ 新增「Squat」")
+tap("新增「Squat」")
 find("Squat")
 shot("2-workout")
 tap("往下滑記錄.*")
@@ -83,9 +83,9 @@ tap("完成這組")
 find(r"1 kg × 10 下")
 ok("建立器材、記錄一組")
 
-tap("⏱ 休息 1:00")
+tap("休息 1:00")
 tap("Allow|允許", timeout=6, required=False)
-find("組間休息 · Squat")
+tap("組間休息 · Squat")  # 展開才看得到 ±15 秒
 for _ in range(2):
     tap("−15 秒")
 shot("3-resting")
@@ -113,7 +113,8 @@ device_now = int(sh("date +%s%3N").strip())
 ok("app 程序已關閉、螢幕已關，時間到仍跳出提醒" + (f"（偵測到時晚 {(device_now - when) / 1000:.1f} 秒內）" if when else ""))
 time.sleep(3)  # 震完才會寫進紀錄
 recent = sh("dumpsys vibrator_manager").split("Recent vibrations")[-1].split("Aggregated")[0]
-vibrations = [line for line in recent.splitlines() if PKG in line]
+# 只看鬧鐘用途的震動；按鈕的觸感回饋也會記在這裡
+vibrations = [line for line in recent.splitlines() if PKG in line and "usage: ALARM" in line]
 assert vibrations and "finished" in vibrations[-1], f"沒有震完：{vibrations[-1:] or '沒有紀錄'}"
 duration = int(re.search(r"duration:\s*(\d+)ms", vibrations[-1]).group(1))
 assert duration >= 1500, f"只震了 {duration} ms"

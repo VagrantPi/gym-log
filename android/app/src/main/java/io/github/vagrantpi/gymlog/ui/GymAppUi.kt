@@ -1,27 +1,17 @@
 package io.github.vagrantpi.gymlog.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -30,21 +20,19 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.vagrantpi.gymlog.GymApp
+import io.github.vagrantpi.gymlog.R
 import io.github.vagrantpi.gymlog.data.GymData
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
 
 data class WorkoutTarget(val sessionId: Long, val exerciseId: Long)
 
-private val TABS = listOf(Triple("calendar", "📅", "日曆"), Triple("menus", "📋", "菜單"), Triple("library", "🏋️", "器材"), Triple("settings", "⚙️", "設定"))
+private data class Tab(val route: String, val icon: Int, val label: String)
 
-@Composable
-fun GymTheme(content: @Composable () -> Unit) = MaterialTheme(
-    darkColorScheme(
-        primary = Palette.Accent, background = Palette.Background, surface = Palette.Background, onSurface = Palette.Text,
-        surfaceContainerLow = Palette.Background, surfaceContainerHigh = Palette.Card,
-    ),
-) { Surface(Modifier.fillMaxSize(), color = Palette.Background, contentColor = Palette.Text, content = content) }
+private val TABS = listOf(
+    Tab("calendar", R.drawable.ic_calendar, "日曆"), Tab("menus", R.drawable.ic_menus, "菜單"),
+    Tab("library", R.drawable.ic_equipment, "器材"), Tab("settings", R.drawable.ic_settings, "設定"),
+)
 
 @Composable
 fun GymAppUi(app: GymApp, target: WorkoutTarget?, onTargetOpened: () -> Unit) = GymTheme {
@@ -89,18 +77,14 @@ fun GymAppUi(app: GymApp, target: WorkoutTarget?, onTargetOpened: () -> Unit) = 
         }
         if (!inWorkout) {
             RestBar(app)
-            Row(Modifier.fillMaxWidth().background(Palette.Card).navigationBarsPadding()) {
-                TABS.forEach { (tab, icon, label) ->
-                    val selected = route == tab
-                    Column(
-                        Modifier.weight(1f).selectable(selected, role = Role.Tab) {
-                            nav.navigate(tab) { popUpTo("calendar"); launchSingleTop = true }
-                        }.padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box { Text(icon, fontSize = 20.sp) }
-                        Text(label, fontSize = 12.sp, color = if (selected) Palette.Accent else Palette.Dim)
-                    }
+            ShortNavigationBar {
+                TABS.forEach { tab ->
+                    ShortNavigationBarItem(
+                        selected = route == tab.route,
+                        onClick = { nav.navigate(tab.route) { popUpTo("calendar"); launchSingleTop = true } },
+                        icon = { Icon(painterResource(tab.icon), null) },
+                        label = { Text(tab.label) },
+                    )
                 }
             }
         }

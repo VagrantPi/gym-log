@@ -40,7 +40,7 @@ data class Exercise(
     val archived: Boolean = false,
     /** filesDir/photos 底下的檔名 */
     val photo: String? = null,
-    /** PWA 的預設圖路徑；原生版不用，只為了匯出時不遺失 */
+    /** 舊網頁版的預設圖路徑；app 不用，只為了匯出時不遺失 */
     val defaultPhoto: String? = null,
     val targetSets: Int = DEFAULT_TARGET_SETS,
     val targetReps: Int = DEFAULT_TARGET_REPS,

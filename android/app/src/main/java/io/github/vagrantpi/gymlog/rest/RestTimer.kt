@@ -85,11 +85,22 @@ class RestTimer(
         save(null)
     }
 
-    /** 打開 app 時呼叫：重開機或強制停止會清掉系統鬧鐘，過期的倒數直接收掉 */
+    /**
+     * 打開 app 時呼叫。重開機或強制停止會清掉系統鬧鐘和通知：
+     * 還沒到點就重新排鬧鐘（重複排同一個鬧鐘無害），剛過點就立刻提醒，過期很久的直接收掉。
+     */
     @Synchronized
-    fun discardIfMissed() {
-        val s = _state.value ?: return
-        if (!s.finished && now() - s.endAt > MISSED_GRACE_MS) dismiss()
+    fun restore() {
+        val s = _state.value?.takeIf { !it.finished } ?: return
+        val late = now() - s.endAt
+        when {
+            late < 0 -> {
+                alarm.schedule(s)
+                notifier.showRunning(s)
+            }
+            late <= MISSED_GRACE_MS -> finish(s)
+            else -> dismiss()
+        }
     }
 
     private companion object {
