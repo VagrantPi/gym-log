@@ -8,6 +8,7 @@ Kotlin + Jetpack Compose（Material 3 Expressive），支援 Android 13 以上�
 - 字體內嵌在 `res/font/`（OFL 授權，授權檔在 `licenses/`）：大數字用 Big Shoulders Display，倒數和資料用 Google Sans Code，中文用系統字。
 - 圖示是 `res/drawable/ic_*.xml` 的線條向量圖；`ic_dumbbell` 是通知列小圖示，維持實心。
 - 設計規則參考 `.claude/skills/android-design`（本機，不進版控）。
+- 器材分「重訓／有氧」（`Exercise.kind`）。有氧一段只記分鐘（`SetLog.minutes`），沒有組間休息、不自動加段；資料庫第 2 版用 Room 自動遷移，舊資料一律當重訓。
 
 ## 檢查更新
 

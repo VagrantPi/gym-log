@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.vagrantpi.gymlog.backup.BackupException
 import io.github.vagrantpi.gymlog.data.EquipmentType
+import io.github.vagrantpi.gymlog.data.ExerciseKind
 import io.github.vagrantpi.gymlog.data.SessionType
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -56,6 +57,27 @@ class BackupTest {
         assertEquals(SessionType.REST to emptyList<Long>(), d.session(2)!!.let { it.type to it.exerciseIds })
         assertEquals(EquipmentType.MACHINE to 8, d.logs.single().let { it.equipment to it.reps })
         assertEquals(60, d.exercise(1)!!.rest)
+    }
+
+    @Test fun `有氧器材與分鐘匯出再匯入不變，重訓不多輸出欄位`() = runBlocking {
+        app.backup.import(pwa)
+        val chest = app.repository.snapshot().exercises.first { it.name == "胸推機" }
+        val run = app.repository.createExercise("跑步機")
+        app.repository.updateExercise(run) { it.copy(kind = ExerciseKind.CARDIO, targetMinutes = 40) }
+        val s = app.repository.setDayPlan("2026-12-01", SessionType.FREE)
+        app.repository.addToSession(s, run)
+        app.repository.ensureFirstSet(s, run)
+        val before = app.repository.snapshot()
+
+        val exported = app.backup.export()
+        assertEquals("只有有氧器材輸出 kind", 1, Regex("\"kind\"").findAll(exported).count())
+        assertEquals("只有有氧紀錄輸出 minutes", 1, Regex("\"minutes\"").findAll(exported).count())
+        app.backup.import(exported)
+        val after = app.repository.snapshot()
+        assertEquals(before.copy(exercises = before.exercises.map { it.copy(photo = null) }), after.copy(exercises = after.exercises.map { it.copy(photo = null) }))
+        assertEquals(ExerciseKind.STRENGTH, after.exercise(chest.id)!!.kind)
+        assertEquals(ExerciseKind.CARDIO to 40, after.exercise(run)!!.let { it.kind to it.targetMinutes })
+        assertEquals(40, after.sets(s, run).single().minutes)
     }
 
     @Test fun `壞檔不動原資料`() {

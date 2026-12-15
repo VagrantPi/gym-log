@@ -110,4 +110,27 @@ class AppFlowTest {
         assertEquals(listOf(43.5, 14.0), data().sets(1, 1).filter { it.done }.map { it.weight })
         tap("設定"); wait(hasText("匯出備份")); shot("10-settings")
     }
+
+    @Test fun `有氧只記分鐘，沒有休息、不自動加段`() {
+        tap("器材"); tap("新增器材")
+        type("器材名稱", "跑步機")
+        tap("有氧")
+        wait(hasContentDescription("目標分鐘") and hasText("30"))
+        tap("日曆")
+        wait(hasTestTag("choose-自由訓練"))
+        rule.onNodeWithTag("choose-自由訓練").performScrollTo().performClick()
+        tap("加器材")
+        wait(hasTestTag("pick-跑步機")); rule.onNodeWithTag("pick-跑步機").performClick()
+        wait(hasTestTag("exercise-name") and hasText("跑步機"))
+        wait(hasText("目標 30 分鐘"))
+        wait(hasText("第一次做這個有氧"))
+        scrollTapDesc("時間增加")
+        shot("11-cardio-open")
+        scrollTapDesc("完成這段")
+        wait(hasTestTag("set-done-1") and hasText("35 分鐘"))
+        wait(hasText("加一段"))
+        shot("12-cardio-done")
+        assertEquals(0, rule.onAllNodesWithText("休息 1:00").fetchSemanticsNodes().size)
+        assertEquals(listOf(35), data().logs.map { it.minutes })
+    }
 }

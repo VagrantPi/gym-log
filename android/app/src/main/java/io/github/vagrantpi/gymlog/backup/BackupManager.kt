@@ -1,6 +1,8 @@
 package io.github.vagrantpi.gymlog.backup
 
+import io.github.vagrantpi.gymlog.data.DEFAULT_TARGET_MINUTES
 import io.github.vagrantpi.gymlog.data.EquipmentType
+import io.github.vagrantpi.gymlog.data.ExerciseKind
 import io.github.vagrantpi.gymlog.data.Exercise
 import io.github.vagrantpi.gymlog.data.GymData
 import io.github.vagrantpi.gymlog.data.GymRepository
@@ -35,13 +37,17 @@ class BackupManager(private val repository: GymRepository, private val photos: P
                         id = e.id, name = e.name, archived = e.archived, photo = e.photo?.let(::photoDataUrl),
                         defaultPhoto = e.defaultPhoto, targetSets = e.targetSets, targetReps = e.targetReps,
                         note = e.note, restSeconds = e.restSeconds,
+                        kind = e.kind.takeIf { e.cardio }, targetMinutes = e.targetMinutes.takeIf { e.cardio },
                     )
                 },
                 sessions = d.sessions.map {
                     BackupSession(it.id, it.date, it.type, it.menuId, it.createdAt, it.exerciseIds, it.addedExerciseIds)
                 },
                 setLogs = d.logs.map {
-                    BackupSetLog(it.id, it.sessionId, it.exerciseId, it.setIndex, it.weight, it.reps.toDouble(), it.done, it.updatedAt, it.equipment)
+                    BackupSetLog(
+                        it.id, it.sessionId, it.exerciseId, it.setIndex, it.weight, it.reps.toDouble(), it.done, it.updatedAt, it.equipment,
+                        it.minutes.takeIf { m -> m > 0 },
+                    )
                 },
             ),
         )
@@ -113,6 +119,7 @@ class BackupManager(private val repository: GymRepository, private val photos: P
                 Exercise(
                     it.id, it.name, it.archived ?: false, photoNames[it.id], it.defaultPhoto,
                     it.targetSets, it.targetReps, it.note.orEmpty(), it.restSeconds,
+                    kind = it.kind ?: ExerciseKind.STRENGTH, targetMinutes = it.targetMinutes ?: DEFAULT_TARGET_MINUTES,
                 )
             },
             sessions = f.sessions.map {
@@ -121,7 +128,7 @@ class BackupManager(private val repository: GymRepository, private val photos: P
             logs = f.setLogs.map {
                 SetLog(
                     it.id, it.sessionId, it.exerciseId, it.setIndex, it.weight, it.reps.roundToInt(), it.done, it.updatedAt,
-                    it.equipment ?: EquipmentType.MACHINE,
+                    it.equipment ?: EquipmentType.MACHINE, it.minutes ?: 0,
                 )
             },
         )

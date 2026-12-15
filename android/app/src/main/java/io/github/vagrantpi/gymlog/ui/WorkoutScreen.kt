@@ -237,10 +237,10 @@ private fun ExercisePage(
     // 只有停在這頁才建立第 1 組，滑動時瞄到隔壁頁不算
     LaunchedEffect(active) { if (active) app.repository.ensureFirstSet(session.id, exercise.id) }
     val doneNow = sets.count { it.done }
-    // 今天還沒做到目標組數時，永遠有一組展開著等著記錄（看過去的紀錄不動）
+    // 今天還沒做到目標組數時，永遠有一組展開著等著記錄（看過去的紀錄不動）；有氧通常一段就結束，不自動加
     val today = session.date == java.time.LocalDate.now().toString()
     LaunchedEffect(active, doneNow, sets.size) {
-        if (active && today && sets.isNotEmpty() && sets.all { it.done } && doneNow < exercise.targetSets) {
+        if (active && today && !exercise.cardio && sets.isNotEmpty() && sets.all { it.done } && doneNow < exercise.targetSets) {
             app.repository.addSet(session.id, exercise.id)
         }
     }
@@ -261,6 +261,8 @@ private fun ExercisePage(
     val machine = equipment == EquipmentType.MACHINE
     val last = data.lastPerformance(exercise.id, session.id, equipment)
     val done = sets.count { it.done }
+    val cardio = exercise.cardio
+    val unit = if (cardio) "段" else "組"
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
         Box(Modifier.fillMaxWidth().height(screen)) {
@@ -288,9 +290,9 @@ private fun ExercisePage(
                     maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("exercise-name"),
                 )
                 Spacer(Modifier.height(6.dp))
-                Text("目標 ${exercise.targetSets} 組 × ${exercise.targetReps} 下 · 休息 ${exercise.rest} 秒", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                Text(if (cardio) targetText(exercise) else "目標 ${exercise.targetSets} 組 × ${exercise.targetReps} 下 · 休息 ${exercise.rest} 秒", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
                 Spacer(Modifier.height(20.dp))
-                LastBlock(last?.top?.weight, last?.top?.reps, last?.date, equipment, machine)
+                if (cardio) CardioLastBlock(last?.minutes, last?.date) else LastBlock(last?.top?.weight, last?.top?.reps, last?.date, equipment, machine)
                 if (exercise.note.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     Text(
@@ -306,7 +308,7 @@ private fun ExercisePage(
                         .clickable { scope.launch { scroll.animateScrollTo(scroll.maxValue) } }.padding(top = 8.dp),
                     Arrangement.Center, Alignment.CenterVertically,
                 ) {
-                    Text("往下滑記錄" + if (done > 0) "（已完成 $done 組）" else "", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                    Text("往下滑記錄" + if (done > 0) "（已完成 $done $unit）" else "", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                     Icon(painterResource(R.drawable.ic_down), null, Modifier.padding(start = 6.dp).size(18.dp), tint = colors.onSurfaceVariant)
                 }
             }
@@ -314,20 +316,26 @@ private fun ExercisePage(
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.Bottom) {
                 Text("紀錄", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                Text("$done / ${exercise.targetSets} 組", style = mono(15.sp, 700), color = if (done >= exercise.targetSets) colors.primary else colors.onSurfaceVariant)
+                if (cardio) {
+                    val minutes = sets.filter { it.done }.sumOf { it.minutes }
+                    Text("$minutes / ${exercise.targetMinutes} 分鐘", style = mono(15.sp, 700), color = if (minutes >= exercise.targetMinutes) colors.primary else colors.onSurfaceVariant)
+                } else {
+                    Text("$done / ${exercise.targetSets} 組", style = mono(15.sp, 700), color = if (done >= exercise.targetSets) colors.primary else colors.onSurfaceVariant)
+                }
             }
             sets.forEachIndexed { i, log ->
-                key(log.id) { SetRow(app, log, i + 1, sets.size > 1, last?.sets?.getOrNull(i)) }
+                key(log.id) { SetRow(app, log, i + 1, sets.size > 1, last?.sets?.getOrNull(i), cardio) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (rest?.finished != false) {
+                // 有氧不用組間休息
+                if (!cardio && rest?.finished != false) {
                     BigButton("休息 ${formatClock(exercise.rest * 1000L)}", {
                         app.restTimer.start(exercise, session.id)
                         if (!app.restNotifier.canNotify) askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }, Modifier.weight(1f), Emphasis.Tonal, R.drawable.ic_timer)
                 }
                 if (sets.isNotEmpty() && sets.all { it.done }) {
-                    BigButton("加一組", { app.scope.launch { app.repository.addSet(session.id, exercise.id) } }, Modifier.weight(1f), Emphasis.Outline, R.drawable.ic_add)
+                    BigButton("加一$unit", { app.scope.launch { app.repository.addSet(session.id, exercise.id) } }, Modifier.weight(1f), Emphasis.Outline, R.drawable.ic_add)
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -381,11 +389,29 @@ private fun LastBlock(weight: Double?, reps: Int?, date: String?, equipment: Equ
     }
 }
 
-/** 未完成是展開的輸入；完成後縮成一行，點一下重新展開 */
+/** 有氧上次的成績：那天所有段加起來的分鐘 */
+@Composable
+private fun CardioLastBlock(minutes: Int?, date: String?) {
+    val colors = MaterialTheme.colorScheme
+    if (minutes == null || date == null) {
+        Text("第一次做這個有氧", style = MaterialTheme.typography.titleLarge, color = colors.primary, modifier = Modifier.testTag("last"))
+        return
+    }
+    Column(Modifier.testTag("last").semantics(mergeDescendants = true) { }) {
+        Text("上次 · ${formatDate(date)}", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("$minutes", style = numeral(84.sp), color = colors.onSurface)
+            Text(" 分鐘", style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp))
+        }
+    }
+}
+
+/** 未完成是展開的輸入；完成後縮成一行，點一下重新展開。有氧一段只記分鐘 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SetRow(app: GymApp, log: SetLog, number: Int, canRemove: Boolean, prev: SetLog?) {
-    val prevText = prev?.let { "上次 ${formatWeight(it.weight)}×${it.reps}" }
+private fun SetRow(app: GymApp, log: SetLog, number: Int, canRemove: Boolean, prev: SetLog?, cardio: Boolean) {
+    val prevText = prev?.let { if (cardio) "上次 ${it.minutes} 分鐘" else "上次 ${formatWeight(it.weight)}×${it.reps}" }
+    val unit = if (cardio) "段" else "組"
     fun save(change: (SetLog) -> SetLog) = app.scope.launch { app.repository.updateSet(log.id, change) }
     val colors = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
@@ -401,6 +427,11 @@ private fun SetRow(app: GymApp, log: SetLog, number: Int, canRemove: Boolean, pr
                 val bare = log.equipment == EquipmentType.BODYWEIGHT && log.weight == 0.0
                 Text(
                     buildAnnotatedString {
+                        if (cardio) {
+                            withStyle(numeral(30.sp).toSpanStyle()) { append("${log.minutes}") }
+                            append(" 分鐘")
+                            return@buildAnnotatedString
+                        }
                         if (!bare) {
                             withStyle(numeral(30.sp).toSpanStyle()) { append(formatWeight(log.weight)) }
                             append(" kg ")
@@ -412,8 +443,12 @@ private fun SetRow(app: GymApp, log: SetLog, number: Int, canRemove: Boolean, pr
                     style = MaterialTheme.typography.titleMedium,
                 )
                 // 和上次同一組比，有進步才標出來
-                val gain = prev?.takeIf { it.equipment == log.equipment }?.let { log.weight - it.weight }?.takeIf { it > 0 }?.let { "比上次 +${formatWeight(it)} kg" }
-                val sub = listOfNotNull(log.equipment.takeIf { it != EquipmentType.MACHINE }?.label, gain).joinToString(" · ")
+                val gain = if (cardio) {
+                    prev?.let { log.minutes - it.minutes }?.takeIf { it > 0 }?.let { "比上次 +$it 分鐘" }
+                } else {
+                    prev?.takeIf { it.equipment == log.equipment }?.let { log.weight - it.weight }?.takeIf { it > 0 }?.let { "比上次 +${formatWeight(it)} kg" }
+                }
+                val sub = listOfNotNull(log.equipment.takeIf { !cardio && it != EquipmentType.MACHINE }?.label, gain).joinToString(" · ")
                 if (sub.isNotEmpty()) Text(sub, style = mono(12.sp, 400), color = colors.onSurfaceVariant)
             }
             Surface(
@@ -430,12 +465,14 @@ private fun SetRow(app: GymApp, log: SetLog, number: Int, canRemove: Boolean, pr
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("第 $number 組", style = mono(20.sp, 700))
+                    Text("第 $number $unit", style = mono(20.sp, 700))
                     if (prevText != null) Text(prevText, style = mono(13.sp, 400), color = colors.onSurfaceVariant)
                 }
-                if (canRemove) SmallAction("刪除這組", { app.scope.launch { app.repository.removeSet(log.id) } }, danger = true)
+                if (canRemove) SmallAction("刪除這$unit", { app.scope.launch { app.repository.removeSet(log.id) } }, danger = true)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+            if (cardio) {
+                Stepper("時間", "分鐘", log.minutes.toDouble(), { it.toIntOrNull()?.toDouble() }, 64.sp, step = 5) { v -> save { it.copy(minutes = v.toInt()) } }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                 val types = EquipmentType.entries
                 types.forEachIndexed { i, type ->
                     ToggleButton(
@@ -452,7 +489,7 @@ private fun SetRow(app: GymApp, log: SetLog, number: Int, canRemove: Boolean, pr
                 }
             }
             // 換種類會從外部改掉數值，用 key 重建
-            key(log.equipment) {
+            if (!cardio) key(log.equipment) {
                 Stepper("重量", "kg", log.weight, { it.toDoubleOrNull() }, 64.sp) { v -> save { it.copy(weight = v) } }
                 Stepper("次數", "下", log.reps.toDouble(), { it.toIntOrNull()?.toDouble() }, 52.sp) { v -> save { it.copy(reps = v.toInt()) } }
             }
@@ -464,12 +501,12 @@ private fun SetRow(app: GymApp, log: SetLog, number: Int, canRemove: Boolean, pr
                     justDone = true
                     save { it.copy(done = true) }
                 },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).semantics { contentDescription = "完成這組" },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).semantics { contentDescription = "完成這$unit" },
                 shapes = ButtonDefaults.shapesFor(64.dp),
             ) {
                 Icon(painterResource(R.drawable.ic_check), null, Modifier.size(24.dp))
                 Spacer(Modifier.width(10.dp))
-                Text("完成這組", style = MaterialTheme.typography.titleLarge)
+                Text("完成這$unit", style = MaterialTheme.typography.titleLarge)
             }
         }
     }
@@ -478,7 +515,7 @@ private fun SetRow(app: GymApp, log: SetLog, number: Int, canRemove: Boolean, pr
 /** 點進去直接打新數字；沒打就維持原值。打字當下就存 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Stepper(label: String, unit: String, initial: Double, parse: (String) -> Double?, size: TextUnit, onChange: (Double) -> Unit) {
+private fun Stepper(label: String, unit: String, initial: Double, parse: (String) -> Double?, size: TextUnit, step: Int = 1, onChange: (Double) -> Unit) {
     var value by remember { mutableStateOf(initial) }
     var draft by remember { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
@@ -492,7 +529,7 @@ private fun Stepper(label: String, unit: String, initial: Double, parse: (String
     }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
-        StepButton(R.drawable.ic_remove, "${label}減少") { bump(-1) }
+        StepButton(R.drawable.ic_remove, "${label}減少") { bump(-step) }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             BasicTextField(
                 draft ?: formatWeight(value),
@@ -515,7 +552,7 @@ private fun Stepper(label: String, unit: String, initial: Double, parse: (String
             )
             Text("$label · $unit", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         }
-        StepButton(R.drawable.ic_add, "${label}增加") { bump(1) }
+        StepButton(R.drawable.ic_add, "${label}增加") { bump(step) }
     }
 }
 
@@ -541,7 +578,8 @@ private fun TodaySheet(
         ReorderableColumn(exercises, { from, to -> move(exercises[from].id, to - from) }, verticalArrangement = Arrangement.spacedBy(8.dp)) { i, e, dragging ->
             key(e.id) {
                 ReorderableItem {
-                    val done = data.sets(session.id, e.id).count { it.done }
+                    val doneSets = data.sets(session.id, e.id).filter { it.done }
+                    val done = doneSets.size
                     Surface(
                         { onJump(e.id) },
                         // 拖曳的無障礙替代：讀螢幕時可用「上移／下移」動作
@@ -560,7 +598,7 @@ private fun TodaySheet(
                             Text((i + 1).toString().padStart(2, '0'), style = mono(14.sp, 700), color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 6.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(e.name.ifEmpty { "器材 ${i + 1}" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(if (done > 0) "已完成 $done 組" else "未做", style = MaterialTheme.typography.labelMedium, color = if (done > 0) colors.primary else colors.onSurfaceVariant)
+                                Text(if (done == 0) "未做" else if (e.cardio) "已完成 ${doneSets.sumOf { it.minutes }} 分鐘" else "已完成 $done 組", style = MaterialTheme.typography.labelMedium, color = if (done > 0) colors.primary else colors.onSurfaceVariant)
                             }
                             if (done == 0) {
                                 IconAction(R.drawable.ic_close, "${e.name}移出", { app.scope.launch { app.repository.removeFromSession(session.id, e.id) } }, tint = colors.onSurfaceVariant)

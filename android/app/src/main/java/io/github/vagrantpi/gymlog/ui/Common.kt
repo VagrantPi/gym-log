@@ -64,6 +64,7 @@ import coil3.compose.AsyncImagePainter
 import io.github.vagrantpi.gymlog.GymApp
 import io.github.vagrantpi.gymlog.R
 import io.github.vagrantpi.gymlog.data.EquipmentType
+import io.github.vagrantpi.gymlog.data.Exercise
 import io.github.vagrantpi.gymlog.data.LastPerformance
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -77,10 +78,14 @@ fun formatDate(key: String): String = LocalDate.parse(key).let { "${it.monthValu
 
 fun formatClock(ms: Long): String = ((ms + 999) / 1000).coerceAtLeast(0).let { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" }
 
-fun lastText(last: LastPerformance?): String = last?.let {
+fun lastText(last: LastPerformance?, cardio: Boolean = false): String = last?.let {
+    if (cardio) return "上次 ${it.minutes} 分鐘（${formatDate(it.date)}）"
     val type = if (it.top.equipment == EquipmentType.MACHINE) "" else " · ${it.top.equipment.label}"
     "上次 ${formatWeight(it.top.weight)} kg × ${it.top.reps}（${formatDate(it.date)}）$type"
 } ?: "還沒有紀錄"
+
+/** 器材的目標：有氧是分鐘，重訓是組數 × 次數 */
+fun targetText(e: Exercise): String = if (e.cardio) "目標 ${e.targetMinutes} 分鐘" else "${e.targetSets} 組 × ${e.targetReps} 下"
 
 /** 一般頁面：標題、返回、右側動作，內容可捲動 */
 @Composable

@@ -1,5 +1,6 @@
 package io.github.vagrantpi.gymlog.data
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Insert
@@ -52,7 +53,11 @@ interface GymDao {
     @Query("DELETE FROM set_logs") suspend fun clearLogs()
 }
 
-@Database(entities = [Menu::class, Exercise::class, Session::class, SetLog::class], version = 1)
+// 第 2 版：器材加上有氧類型與目標分鐘，紀錄加上分鐘；舊資料一律當重訓
+@Database(
+    entities = [Menu::class, Exercise::class, Session::class, SetLog::class], version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 @TypeConverters(Converters::class)
 abstract class GymDatabase : RoomDatabase() {
     abstract fun dao(): GymDao

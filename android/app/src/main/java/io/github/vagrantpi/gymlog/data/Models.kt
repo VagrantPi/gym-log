@@ -7,6 +7,9 @@ import androidx.room.PrimaryKey
 
 enum class SessionType { MENU, REST, FREE }
 
+/** 重訓記重量×次數；有氧只記分鐘 */
+enum class ExerciseKind { STRENGTH, CARDIO }
+
 enum class EquipmentType(val label: String) {
     MACHINE("機械式"), DUMBBELL("啞鈴"), BARBELL("槓鈴"), BODYWEIGHT("徒手")
 }
@@ -14,6 +17,7 @@ enum class EquipmentType(val label: String) {
 const val DEFAULT_TARGET_SETS = 4
 const val DEFAULT_TARGET_REPS = 10
 const val DEFAULT_REST_SECONDS = 60
+const val DEFAULT_TARGET_MINUTES = 30
 const val MIN_REST_SECONDS = 15
 const val REST_ADJUST_STEP = 15
 const val NEW_MENU_NAME = "新菜單"
@@ -46,8 +50,11 @@ data class Exercise(
     val targetReps: Int = DEFAULT_TARGET_REPS,
     val note: String = "",
     val restSeconds: Int? = null,
+    @ColumnInfo(defaultValue = "STRENGTH") val kind: ExerciseKind = ExerciseKind.STRENGTH,
+    @ColumnInfo(defaultValue = "$DEFAULT_TARGET_MINUTES") val targetMinutes: Int = DEFAULT_TARGET_MINUTES,
 ) {
     val rest: Int get() = restSeconds ?: DEFAULT_REST_SECONDS
+    val cardio: Boolean get() = kind == ExerciseKind.CARDIO
 }
 
 /** 某一天的安排，一天一筆。exerciseIds 是開始時從菜單存下來的清單，之後改菜單不影響 */
@@ -74,6 +81,10 @@ data class SetLog(
     val done: Boolean = false,
     val updatedAt: Long,
     val equipment: EquipmentType = EquipmentType.MACHINE,
+    /** 有氧這一段的分鐘數；重訓是 0 */
+    @ColumnInfo(defaultValue = "0") val minutes: Int = 0,
 )
 
-data class LastPerformance(val date: String, val top: SetLog, val sets: List<SetLog>)
+data class LastPerformance(val date: String, val top: SetLog, val sets: List<SetLog>) {
+    val minutes: Int get() = sets.sumOf { it.minutes }
+}

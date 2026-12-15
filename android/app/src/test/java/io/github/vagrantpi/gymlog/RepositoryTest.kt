@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.vagrantpi.gymlog.data.EquipmentType.BODYWEIGHT
 import io.github.vagrantpi.gymlog.data.EquipmentType.DUMBBELL
 import io.github.vagrantpi.gymlog.data.EquipmentType.MACHINE
+import io.github.vagrantpi.gymlog.data.ExerciseKind
 import io.github.vagrantpi.gymlog.data.GymDatabase
 import io.github.vagrantpi.gymlog.data.GymRepository
 import io.github.vagrantpi.gymlog.data.SessionType
@@ -73,6 +74,22 @@ class RepositoryTest {
         val d = repo.snapshot()
         assertEquals("2026-11-03", d.lastPerformance(e)!!.date)
         assertEquals(35.0, d.lastPerformance(e, s2)!!.top.weight, 0.0)
+    }
+
+    @Test fun `有氧第一段帶入上次第一段的分鐘，沒有紀錄用目標分鐘，加一段沿用分鐘`() = runBlocking {
+        val e = repo.createExercise("跑步機", lower)
+        repo.updateExercise(e) { it.copy(kind = ExerciseKind.CARDIO, targetMinutes = 25) }
+        val s1 = repo.setDayPlan("2026-11-01", SessionType.MENU, lower)
+        repo.ensureFirstSet(s1, e)
+        assertEquals(Triple(0.0, 0, 25), open(s1, e).let { Triple(it.weight, it.reps, it.minutes) })
+        repo.updateSet(open(s1, e).id) { it.copy(minutes = 20, done = true) }
+        repo.addSet(s1, e)
+        repo.updateSet(open(s1, e).id) { it.copy(minutes = 10, done = true) }
+        assertEquals(30, repo.snapshot().lastPerformance(e)!!.minutes)
+
+        val s2 = repo.setDayPlan("2026-11-03", SessionType.MENU, lower)
+        repo.ensureFirstSet(s2, e)
+        assertEquals(20, open(s2, e).minutes)
     }
 
     @Test fun `上次重量依種類分開，切換種類依本場、上一場、0 帶入`() = runBlocking {

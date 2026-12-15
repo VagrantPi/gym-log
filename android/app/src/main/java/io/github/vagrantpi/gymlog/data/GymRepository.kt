@@ -134,20 +134,27 @@ class GymRepository(private val db: GymDatabase, private val now: () -> Long = S
     }
 
     // ── 組 ──
-    /** 第一次進到器材時建立第 1 組，帶入上次機械式的第 1 組 */
+    /** 第一次進到器材時建立第 1 組，帶入上次機械式的第 1 組；有氧帶入上次第 1 段的分鐘，沒有就用目標分鐘 */
     suspend fun ensureFirstSet(sessionId: Long, exerciseId: Long) = write { d ->
         val e = d.exercise(exerciseId)
         if (e == null || d.session(sessionId) == null || d.sets(sessionId, exerciseId).isNotEmpty()) return@write
         val prev = d.lastPerformance(exerciseId, sessionId, EquipmentType.MACHINE)?.sets?.first()
         dao.insert(
-            SetLog(
-                sessionId = sessionId, exerciseId = exerciseId, setIndex = 0,
-                weight = prev?.weight ?: 0.0, reps = prev?.reps ?: e.targetReps, updatedAt = now(),
-            ),
+            if (e.cardio) {
+                SetLog(
+                    sessionId = sessionId, exerciseId = exerciseId, setIndex = 0, weight = 0.0, reps = 0,
+                    minutes = prev?.minutes?.takeIf { it > 0 } ?: e.targetMinutes, updatedAt = now(),
+                )
+            } else {
+                SetLog(
+                    sessionId = sessionId, exerciseId = exerciseId, setIndex = 0,
+                    weight = prev?.weight ?: 0.0, reps = prev?.reps ?: e.targetReps, updatedAt = now(),
+                )
+            },
         )
     }
 
-    /** 沿用最後一組的重量、次數和種類；還有沒打勾的組時不加 */
+    /** 沿用最後一組的重量、次數、種類（有氧是分鐘）；還有沒打勾的組時不加 */
     suspend fun addSet(sessionId: Long, exerciseId: Long) = write { d ->
         val sets = d.sets(sessionId, exerciseId)
         val prev = sets.lastOrNull() ?: return@write

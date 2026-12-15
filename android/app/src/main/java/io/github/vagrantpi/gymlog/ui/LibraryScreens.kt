@@ -47,6 +47,12 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import io.github.vagrantpi.gymlog.GymApp
 import io.github.vagrantpi.gymlog.data.Exercise
+import io.github.vagrantpi.gymlog.data.ExerciseKind
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import io.github.vagrantpi.gymlog.data.GymData
 import io.github.vagrantpi.gymlog.data.MIN_REST_SECONDS
 import java.io.File
@@ -73,7 +79,7 @@ fun LibraryScreen(app: GymApp, data: GymData, open: (Long) -> Unit) = Page("器�
                     val menus = data.menusUsing(e.id)
                     if (menus.isEmpty()) Text("沒有在任何菜單", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { menus.forEach { Tag(it.name, hexColor(it.color)) } }
-                    Text(lastText(data.lastPerformance(e.id)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(lastText(data.lastPerformance(e.id), e.cardio), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -137,15 +143,35 @@ fun ExerciseEditor(app: GymApp, e: Exercise, hint: String, actions: @Composable 
             PhotoField(app, e)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextInput(e.name, hint, { v -> save { it.copy(name = v.trim()) } }, Modifier.fillMaxWidth())
+                KindToggle(e.kind) { k -> save { it.copy(kind = k) } }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IntInput(e.targetSets, "組數", 1, { v -> save { it.copy(targetSets = v) } }, Modifier.weight(1f))
-                    IntInput(e.targetReps, "次數", 1, { v -> save { it.copy(targetReps = v) } }, Modifier.weight(1f))
-                    IntInput(e.rest, "休息秒", MIN_REST_SECONDS, { v -> save { it.copy(restSeconds = v) } }, Modifier.weight(1f))
+                    if (e.cardio) {
+                        IntInput(e.targetMinutes, "目標分鐘", 1, { v -> save { it.copy(targetMinutes = v) } }, Modifier.weight(1f))
+                    } else {
+                        IntInput(e.targetSets, "組數", 1, { v -> save { it.copy(targetSets = v) } }, Modifier.weight(1f))
+                        IntInput(e.targetReps, "次數", 1, { v -> save { it.copy(targetReps = v) } }, Modifier.weight(1f))
+                        IntInput(e.rest, "休息秒", MIN_REST_SECONDS, { v -> save { it.copy(restSeconds = v) } }, Modifier.weight(1f))
+                    }
                 }
             }
         }
-        TextInput(e.note, "備註（座椅高度、握法…）", { v -> save { it.copy(note = v) } }, Modifier.fillMaxWidth().padding(top = 8.dp))
+        TextInput(e.note, if (e.cardio) "備註（速度、坡度…）" else "備註（座椅高度、握法…）", { v -> save { it.copy(note = v) } }, Modifier.fillMaxWidth().padding(top = 8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, content = actions)
+    }
+}
+
+/** 重訓記重量×次數，有氧只記分鐘 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun KindToggle(kind: ExerciseKind, onChange: (ExerciseKind) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        listOf(ExerciseKind.STRENGTH to "重訓", ExerciseKind.CARDIO to "有氧").forEachIndexed { i, (k, label) ->
+            ToggleButton(
+                k == kind, { onChange(k) }, Modifier.weight(1f).heightIn(min = 48.dp),
+                shapes = if (i == 0) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) { Text(label, style = MaterialTheme.typography.labelLarge) }
+        }
     }
 }
 

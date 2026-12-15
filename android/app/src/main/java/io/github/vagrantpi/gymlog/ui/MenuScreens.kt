@@ -110,8 +110,8 @@ fun MenuDetailScreen(app: GymApp, data: GymData, id: Long, back: () -> Unit, edi
                     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                         Text((i + 1).toString().padStart(2, '0'), style = mono(12.sp, 700), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(e.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("${e.targetSets} 組 × ${e.targetReps} 下", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(lastText(data.lastPerformance(e.id)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text(targetText(e), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(lastText(data.lastPerformance(e.id), e.cardio), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
