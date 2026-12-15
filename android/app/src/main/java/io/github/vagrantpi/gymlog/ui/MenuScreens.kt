@@ -54,7 +54,7 @@ import kotlin.math.abs
 import sh.calvin.reorderable.ReorderableColumn
 
 @Composable
-fun MenuListScreen(app: GymApp, data: GymData, open: (Long) -> Unit, edit: (Long) -> Unit) = Page("菜單") {
+fun MenuListScreen(app: GymApp, data: GymData, open: (Long) -> Unit, create: () -> Unit) = Page("菜單") {
     val menus = data.activeMenus
     val colors = MaterialTheme.colorScheme
     fun move(id: Long, delta: Int) = app.scope.launch { repeat(abs(delta)) { app.repository.moveMenu(id, delta.sign) } }
@@ -90,7 +90,7 @@ fun MenuListScreen(app: GymApp, data: GymData, open: (Long) -> Unit, edit: (Long
         }
     }
     Spacer(Modifier.height(12.dp))
-    BigButton("新增菜單", { app.scope.launch { edit(app.repository.createMenu()) } }, Modifier.fillMaxWidth(), Emphasis.Outline, R.drawable.ic_add)
+    BigButton("新增菜單", create, Modifier.fillMaxWidth(), Emphasis.Outline, R.drawable.ic_add)
 }
 
 @Composable
@@ -129,30 +129,16 @@ fun MenuDetailScreen(app: GymApp, data: GymData, id: Long, back: () -> Unit, edi
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MenuEditScreen(app: GymApp, data: GymData, id: Long, back: () -> Unit, toList: () -> Unit) {
+fun MenuEditScreen(app: GymApp, data: GymData, id: Long, back: () -> Unit, newExercise: () -> Unit, toList: () -> Unit) {
     val menu = data.menu(id) ?: return
     val exercises = data.menuExercises(menu)
     val repo = app.repository
     var picking by remember { mutableStateOf(false) }
     var archiving by remember { mutableStateOf(false) }
     Page("編輯菜單", back) {
-        Column(Modifier.clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp)) {
-            Text("菜單名稱", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
-            TextInput(menu.name, "菜單名稱", { name ->
-                if (name.isNotBlank()) app.scope.launch { repo.updateMenu(id) { it.copy(name = name.trim()) } }
-            }, Modifier.fillMaxWidth())
-            Text("顏色", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = 4) {
-                MENU_COLORS.forEach { c ->
-                    val on = menu.color == c
-                    Box(
-                        Modifier.size(48.dp).then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier).padding(6.dp)
-                            .clip(CircleShape).background(hexColor(c)).clickable { app.scope.launch { repo.updateMenu(id) { it.copy(color = c) } } }
-                            .semantics { contentDescription = "顏色 $c"; selected = on },
-                    )
-                }
-            }
-        }
+        MenuFields(menu.name, menu.color, { name ->
+            if (name.isNotBlank()) app.scope.launch { repo.updateMenu(id) { it.copy(name = name.trim()) } }
+        }) { c -> app.scope.launch { repo.updateMenu(id) { it.copy(color = c) } } }
         SectionTitle("器材")
         Text("器材在器材庫共用，改名稱、照片、組數會套用到所有用到它的菜單", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
         Spacer(Modifier.height(8.dp))
@@ -167,7 +153,7 @@ fun MenuEditScreen(app: GymApp, data: GymData, id: Long, back: () -> Unit, toLis
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BigButton("新增器材", { app.scope.launch { repo.createExercise(menuId = id) } }, Modifier.weight(1f), Emphasis.Tonal, R.drawable.ic_add)
+                BigButton("新增器材", newExercise, Modifier.weight(1f), Emphasis.Tonal, R.drawable.ic_add)
                 BigButton("從器材庫加入", { picking = true }, Modifier.weight(1f), Emphasis.Outline, R.drawable.ic_equipment)
             }
             if (!menu.archived) BigButton("封存這份菜單", { archiving = true }, Modifier.fillMaxWidth(), Emphasis.Quiet, danger = true)
@@ -180,5 +166,41 @@ fun MenuEditScreen(app: GymApp, data: GymData, id: Long, back: () -> Unit, toLis
         ConfirmDialog("封存「${menu.name}」？\n過去的紀錄會保留，之後新的一天選不到它；可以在「設定」還原。", "封存", {
             app.scope.launch { repo.updateMenu(id) { it.copy(archived = true) }; toList() }
         }) { archiving = false }
+    }
+}
+
+/** 新增菜單：填好名稱、選好顏色按「新增」才建立，接著到編輯頁加器材 */
+@Composable
+fun MenuNewScreen(app: GymApp, data: GymData, back: () -> Unit, created: (Long) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var color by remember { mutableStateOf(data.nextMenuColor()) }
+    var saving by remember { mutableStateOf(false) }
+    Page("新增菜單", back, bottomBar = {
+        DraftBar(back, {
+            saving = true
+            app.scope.launch { created(app.repository.createMenu(name, color)) }
+        }, name.isNotBlank() && !saving)
+    }) {
+        MenuFields(name, color, { name = it }) { color = it }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MenuFields(name: String, color: String, onName: (String) -> Unit, onColor: (String) -> Unit) {
+    Column(Modifier.clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp)) {
+        Text("菜單名稱", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+        TextInput(name, "菜單名稱", onName, Modifier.fillMaxWidth())
+        Text("顏色", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = 4) {
+            MENU_COLORS.forEach { c ->
+                val on = color == c
+                Box(
+                    Modifier.size(48.dp).then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier).padding(6.dp)
+                        .clip(CircleShape).background(hexColor(c)).clickable { onColor(c) }
+                        .semantics { contentDescription = "顏色 $c"; selected = on },
+                )
+            }
+        }
     }
 }

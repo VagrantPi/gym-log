@@ -50,6 +50,13 @@ class GymRepository(private val db: GymDatabase, private val now: () -> Long = S
         id
     }
 
+    /** 新增頁按「新增」時才建立，並放進勾選的菜單 */
+    suspend fun addExercise(draft: Exercise, menuIds: List<Long>): Long = write { d ->
+        val id = dao.insert(draft.copy(id = 0, name = draft.name.trim()))
+        menuIds.mapNotNull { d.menu(it) }.forEach { dao.update(it.copy(exerciseIds = it.exerciseIds + id)) }
+        id
+    }
+
     suspend fun updateExercise(id: Long, change: (Exercise) -> Exercise) = write { d ->
         d.exercise(id)?.let { dao.update(change(it)) }
     }
@@ -57,11 +64,9 @@ class GymRepository(private val db: GymDatabase, private val now: () -> Long = S
     suspend fun setRestSeconds(id: Long, seconds: Int) = write { dao.setRestSeconds(id, seconds) }
 
     // ── 菜單 ──
-    /** 排在最後，顏色取色盤中還沒被未封存菜單用掉的第一個 */
-    suspend fun createMenu(): Long = write { d ->
-        val used = d.activeMenus.map { it.color }
-        val color = MENU_COLORS.firstOrNull { it !in used } ?: MENU_COLORS.first()
-        dao.insert(Menu(name = NEW_MENU_NAME, order = (d.menus.maxOfOrNull { it.order } ?: -1) + 1, color = color))
+    /** 排在最後；沒指定顏色時用 [GymData.nextMenuColor] */
+    suspend fun createMenu(name: String = NEW_MENU_NAME, color: String? = null): Long = write { d ->
+        dao.insert(Menu(name = name.trim(), order = (d.menus.maxOfOrNull { it.order } ?: -1) + 1, color = color ?: d.nextMenuColor()))
     }
 
     suspend fun updateMenu(id: Long, change: (Menu) -> Menu) = write { d -> d.menu(id)?.let { dao.update(change(it)) } }

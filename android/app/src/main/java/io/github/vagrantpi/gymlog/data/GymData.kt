@@ -19,6 +19,9 @@ data class GymData(
     val activeMenus get() = menus.filter { !it.archived }
     val archivedMenus get() = menus.filter { it.archived }
 
+    /** 色盤中還沒被未封存菜單用掉的第一個 */
+    fun nextMenuColor(): String = activeMenus.map { it.color }.let { used -> MENU_COLORS.firstOrNull { it !in used } ?: MENU_COLORS.first() }
+
     fun menu(id: Long?) = menus.find { it.id == id }
     fun exercise(id: Long) = exerciseById[id]
     fun session(id: Long) = sessionById[id]

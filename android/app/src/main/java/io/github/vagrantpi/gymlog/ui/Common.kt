@@ -89,8 +89,11 @@ fun targetText(e: Exercise): String = if (e.cardio) "目標 ${e.targetMinutes} �
 
 /** 一般頁面：標題、返回、右側動作，內容可捲動 */
 @Composable
-fun Page(title: String, onBack: (() -> Unit)? = null, action: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+fun Page(
+    title: String, onBack: (() -> Unit)? = null, action: @Composable () -> Unit = {},
+    bottomBar: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconAction(R.drawable.ic_back, "返回", onBack)
             Text(
@@ -101,6 +104,16 @@ fun Page(title: String, onBack: (() -> Unit)? = null, action: @Composable () -> 
         }
         content()
         Spacer(Modifier.height(32.dp))
+    }
+    bottomBar?.invoke()
+}
+
+/** 新增用的草稿頁底部：取消什麼都不留，按「新增」才真的建立 */
+@Composable
+fun DraftBar(onCancel: () -> Unit, onConfirm: () -> Unit, canConfirm: Boolean) = Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
+        BigButton("取消", onCancel, Modifier.weight(1f), Emphasis.Tonal)
+        BigButton("新增", onConfirm, Modifier.weight(1f), Emphasis.Primary, R.drawable.ic_check, enabled = canConfirm)
     }
 }
 
@@ -268,9 +281,9 @@ fun Tag(text: String, color: Color) = Row(
 }
 
 @Composable
-fun ConfirmDialog(text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
+fun ConfirmDialog(text: String, confirm: String, onConfirm: () -> Unit, dismiss: String = "取消", onDismiss: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss, text = { Text(text, style = MaterialTheme.typography.bodyLarge) },
     confirmButton = { TextButton({ onDismiss(); onConfirm() }) { Text(confirm) } },
-    dismissButton = { TextButton(onDismiss) { Text("取消") } },
+    dismissButton = { TextButton(onDismiss) { Text(dismiss) } },
     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
 )

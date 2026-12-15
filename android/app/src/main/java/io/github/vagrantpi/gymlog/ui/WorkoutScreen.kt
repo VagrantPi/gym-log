@@ -146,6 +146,7 @@ fun WorkoutScreen(app: GymApp, data: GymData, sessionId: Long, initialExercise: 
     }
 
     var sheet by rememberSaveable { mutableStateOf(false) }
+    var ending by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var alsoAddToMenu by remember { mutableStateOf(false) }
 
@@ -189,12 +190,21 @@ fun WorkoutScreen(app: GymApp, data: GymData, sessionId: Long, initialExercise: 
                         Text("${index + 1}/${exercises.size}", style = mono(16.sp, 700))
                     }
                 }
-                if (index == exercises.lastIndex) BigButton("完成訓練", close, Modifier.weight(1f), Emphasis.Primary, R.drawable.ic_check)
+                // 最後一個器材的位置平常是「下一個」，容易順手按到：不用主色，並先確認
+                if (index == exercises.lastIndex) BigButton("結束訓練", { ending = true }, Modifier.weight(1f), Emphasis.Tonal, R.drawable.ic_check)
                 else BigButton("下一個", { currentId = exercises[index + 1].id }, Modifier.weight(1f), Emphasis.Tonal, R.drawable.ic_forward)
             }
         }
     }
 
+    if (ending) {
+        val started = exercises.count { e -> data.sets(sessionId, e.id).any { it.done } }
+        val left = exercises.size - started
+        ConfirmDialog(
+            "結束今天的訓練？\n做了 $started 個器材" + if (left > 0) "，還有 $left 個沒做" else "，全部完成",
+            "結束", close, "繼續訓練",
+        ) { ending = false }
+    }
     if (sheet && exercise != null) {
         TodaySheet(app, data, session, exercises, index, { sheet = false }, { sheet = false; picking = true }) { id ->
             currentId = id
@@ -303,14 +313,11 @@ private fun ExercisePage(
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                     )
                 }
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(MaterialTheme.shapes.large)
-                        .clickable { scope.launch { scroll.animateScrollTo(scroll.maxValue) } }.padding(top = 8.dp),
-                    Arrangement.Center, Alignment.CenterVertically,
-                ) {
-                    Text("往下滑記錄" + if (done > 0) "（已完成 $done $unit）" else "", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                    Icon(painterResource(R.drawable.ic_down), null, Modifier.padding(start = 6.dp).size(18.dp), tint = colors.onSurfaceVariant)
-                }
+                // 第一屏最顯眼的動作是開始記錄，避免順手按到底部的「下一個／結束訓練」
+                BigButton(
+                    if (done > 0) "繼續記錄（已完成 $done $unit）" else "開始記錄", { scope.launch { scroll.animateScrollTo(scroll.maxValue) } },
+                    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), Emphasis.Primary, R.drawable.ic_down,
+                )
             }
         }
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {

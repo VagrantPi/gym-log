@@ -76,6 +76,16 @@ class RepositoryTest {
         assertEquals(35.0, d.lastPerformance(e, s2)!!.top.weight, 0.0)
     }
 
+    @Test fun `新增器材按下新增才建立，放進勾選的菜單；新菜單用指定的名稱和顏色`() = runBlocking {
+        val e = repo.addExercise(io.github.vagrantpi.gymlog.data.Exercise(name = " 深蹲 ", targetSets = 5), listOf(lower, 999))
+        val d = repo.snapshot()
+        assertEquals("深蹲" to 5, d.exercise(e)!!.let { it.name to it.targetSets })
+        assertEquals(listOf("深蹲"), names(lower))
+        assertTrue(names(upper).isEmpty())
+        val m = repo.createMenu("有氧", "#22c55e")
+        assertEquals("有氧" to "#22c55e", repo.snapshot().menu(m)!!.let { it.name to it.color })
+    }
+
     @Test fun `有氧第一段帶入上次第一段的分鐘，沒有紀錄用目標分鐘，加一段沿用分鐘`() = runBlocking {
         val e = repo.createExercise("跑步機", lower)
         repo.updateExercise(e) { it.copy(kind = ExerciseKind.CARDIO, targetMinutes = 25) }

@@ -48,6 +48,9 @@ import androidx.core.content.FileProvider
 import io.github.vagrantpi.gymlog.GymApp
 import io.github.vagrantpi.gymlog.data.Exercise
 import io.github.vagrantpi.gymlog.data.ExerciseKind
+import io.github.vagrantpi.gymlog.data.Menu
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -65,7 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.MaterialTheme
 
 @Composable
-fun LibraryScreen(app: GymApp, data: GymData, open: (Long) -> Unit) = Page("器材") {
+fun LibraryScreen(app: GymApp, data: GymData, open: (Long) -> Unit, create: (String) -> Unit) = Page("器材") {
     var query by rememberSaveable { mutableStateOf("") }
     val q = query.trim()
     TextInput(query, "搜尋器材", { query = it }, Modifier.fillMaxWidth())
@@ -84,7 +87,7 @@ fun LibraryScreen(app: GymApp, data: GymData, open: (Long) -> Unit) = Page("器�
             }
         }
         BigButton(
-            "新增器材" + if (q.isEmpty()) "" else "「$q」", { app.scope.launch { open(app.repository.createExercise(q)) } },
+            "新增器材" + if (q.isEmpty()) "" else "「$q」", { create(q) },
             Modifier.fillMaxWidth(), Emphasis.Outline, R.drawable.ic_add,
         )
     }
@@ -111,15 +114,7 @@ fun ExerciseEditScreen(app: GymApp, data: GymData, id: Long, back: () -> Unit) {
         ExerciseEditor(app, e, "器材名稱")
         SectionTitle("放在哪些菜單")
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            data.activeMenus.forEach { m ->
-                val included = id in m.exerciseIds
-                val toggle: () -> Unit = { app.scope.launch { app.repository.setInMenu(m.id, id, !included) } }
-                Card(onClick = toggle) {
-                    Checkbox(included, { toggle() }, Modifier.semantics { contentDescription = "放在${m.name}" })
-                    Dot(hexColor(m.color))
-                    Text(m.name, style = MaterialTheme.typography.titleMedium)
-                }
-            }
+            MenuChecks(data, { id in it.exerciseIds }) { m, on -> app.scope.launch { app.repository.setInMenu(m.id, id, on) } }
             BigButton(
                 if (e.archived) "還原這個器材" else "封存這個器材", { if (e.archived) archive(false) else archiving = true },
                 Modifier.fillMaxWidth(), Emphasis.Quiet, danger = !e.archived,
@@ -134,13 +129,62 @@ fun ExerciseEditScreen(app: GymApp, data: GymData, id: Long, back: () -> Unit) {
     }
 }
 
-/** 編輯器材庫裡的一個器材；actions 放各頁自己的按鈕 */
+/** 新增器材：先放在草稿，按「新增」才建立；離開時沒新增就連照片一起丟掉 */
 @Composable
-fun ExerciseEditor(app: GymApp, e: Exercise, hint: String, actions: @Composable RowScope.() -> Unit = {}) {
-    fun save(change: (Exercise) -> Exercise) = app.scope.launch { app.repository.updateExercise(e.id, change) }
+fun ExerciseNewScreen(app: GymApp, data: GymData, initialName: String, menuId: Long?, back: () -> Unit) {
+    var draft by remember { mutableStateOf(Exercise(name = initialName.trim())) }
+    var menus by remember { mutableStateOf(listOfNotNull(menuId)) }
+    var saved by remember { mutableStateOf(false) }
+    val photo by rememberUpdatedState(draft.photo)
+    DisposableEffect(Unit) { onDispose { if (!saved) app.photos.delete(listOfNotNull(photo)) } }
+    val confirm: () -> Unit = {
+        saved = true
+        val e = draft
+        app.scope.launch { app.repository.addExercise(e, menus) }
+        back()
+    }
+    Page("新增器材", back, bottomBar = { DraftBar(back, confirm, draft.name.isNotBlank()) }) {
+        ExerciseFields(app, draft, "器材名稱", { change -> draft = change(draft) }, onPhoto = { name ->
+            app.photos.delete(listOfNotNull(draft.photo))
+            draft = draft.copy(photo = name)
+        })
+        SectionTitle("放在哪些菜單")
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            MenuChecks(data, { it.id in menus }) { m, on -> menus = if (on) menus + m.id else menus - m.id }
+        }
+    }
+}
+
+@Composable
+private fun MenuChecks(data: GymData, included: (Menu) -> Boolean, toggle: (Menu, Boolean) -> Unit) {
+    data.activeMenus.forEach { m ->
+        val on = included(m)
+        Card(onClick = { toggle(m, !on) }) {
+            Checkbox(on, { toggle(m, it) }, Modifier.semantics { contentDescription = "放在${m.name}" })
+            Dot(hexColor(m.color))
+            Text(m.name, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+/** 編輯器材庫裡的一個器材，改了就存；actions 放各頁自己的按鈕 */
+@Composable
+fun ExerciseEditor(app: GymApp, e: Exercise, hint: String, actions: @Composable RowScope.() -> Unit = {}) =
+    ExerciseFields(app, e, hint, { change -> app.scope.launch { app.repository.updateExercise(e.id, change) } }, { name ->
+        var old: String? = null
+        app.repository.updateExercise(e.id) { old = it.photo; it.copy(photo = name) }
+        app.photos.delete(listOfNotNull(old))
+    }, actions)
+
+/** 器材的欄位；改動交給 save，新照片的檔名交給 onPhoto */
+@Composable
+private fun ExerciseFields(
+    app: GymApp, e: Exercise, hint: String, save: ((Exercise) -> Exercise) -> Unit,
+    onPhoto: suspend (String) -> Unit, actions: @Composable RowScope.() -> Unit = {},
+) {
     Column(Modifier.clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PhotoField(app, e)
+            PhotoField(app, e, onPhoto)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextInput(e.name, hint, { v -> save { it.copy(name = v.trim()) } }, Modifier.fillMaxWidth())
                 KindToggle(e.kind) { k -> save { it.copy(kind = k) } }
@@ -176,7 +220,7 @@ private fun KindToggle(kind: ExerciseKind, onChange: (ExerciseKind) -> Unit) {
 }
 
 @Composable
-private fun PhotoField(app: GymApp, e: Exercise) {
+private fun PhotoField(app: GymApp, e: Exercise, onPhoto: suspend (String) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     val cameraFile = remember(e.id) { File(app.cacheDir, "camera/${e.id}.jpg") }
@@ -185,10 +229,7 @@ private fun PhotoField(app: GymApp, e: Exercise) {
     fun use(uri: Uri) = app.scope.launch {
         status = "處理中…"
         status = try {
-            val name = app.photos.import(uri)
-            var old: String? = null
-            app.repository.updateExercise(e.id) { old = it.photo; it.copy(photo = name) }
-            app.photos.delete(listOfNotNull(old))
+            onPhoto(app.photos.import(uri))
             null
         } catch (_: Exception) {
             "讀取失敗"

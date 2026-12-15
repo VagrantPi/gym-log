@@ -50,7 +50,9 @@ class AppFlowTest {
 
     @Test fun `建立器材、訓練、倒數、加器材到日曆標示`() {
         tap("菜單"); tap("上肢"); tap("編輯"); scrollTap("新增器材")
-        type("器材 1 名稱", "胸推機")
+        type("器材名稱", "胸推機")
+        tap("新增")
+        wait(hasContentDescription("器材 1 名稱"))
         shot("1-menu-edit")
         tap("日曆")
         wait(hasTestTag("choose-上肢"))
@@ -95,7 +97,10 @@ class AppFlowTest {
         rule.onNodeWithTag("today-0").performClick()
         wait(hasTestTag("exercise-name") and hasText("深蹲"))
         tap("下一個"); wait(hasTestTag("exercise-name") and hasText("胸推機"))
-        tap("完成訓練")
+        // 結束前要確認，按「繼續訓練」留在原地
+        tap("結束訓練"); tap("繼續訓練")
+        wait(hasTestTag("exercise-name") and hasText("胸推機"))
+        tap("結束訓練"); wait(hasText("結束今天的訓練？", substring = true)); tap("結束")
         wait(hasTestTag("day-${LocalDate.now()}") and hasText("上肢 +1"))
         wait(hasText("繼續訓練（已完成 2 組）"))
         shot("7-calendar")
@@ -112,10 +117,19 @@ class AppFlowTest {
     }
 
     @Test fun `有氧只記分鐘，沒有休息、不自動加段`() {
+        // 新增頁按取消什麼都不留
         tap("器材"); tap("新增器材")
+        type("器材名稱", "不要的")
+        tap("取消")
+        wait(hasText("新增器材"))
+        assertEquals(0, data().exercises.size)
+
+        tap("新增器材")
         type("器材名稱", "跑步機")
         tap("有氧")
         wait(hasContentDescription("目標分鐘") and hasText("30"))
+        tap("新增")
+        rule.waitUntil(10_000) { data().exercises.singleOrNull()?.name == "跑步機" }
         tap("日曆")
         wait(hasTestTag("choose-自由訓練"))
         rule.onNodeWithTag("choose-自由訓練").performScrollTo().performClick()
