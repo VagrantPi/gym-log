@@ -100,8 +100,11 @@ class AppFlowTest {
         // 結束前要確認，按「繼續訓練」留在原地
         tap("結束訓練"); tap("繼續訓練")
         wait(hasTestTag("exercise-name") and hasText("胸推機"))
-        tap("結束訓練"); wait(hasText("結束今天的訓練？", substring = true)); tap("結束")
-        wait(hasTestTag("day-${LocalDate.now()}") and hasText("上肢 +1"))
+        // 成果頁：2 個器材做了 1 個、2 組、總重量 43.5×10 + 14×10
+        tap("結束訓練"); wait(hasText("今天的訓練")); wait(hasText("575")); wait(hasText("還有 1 個器材沒做"))
+        shot("7a-summary")
+        tap("結束")
+        wait(hasTestTag("day-${LocalDate.now()}") and hasText("上肢+1"))
         wait(hasText("繼續訓練（已完成 2 組）"))
         shot("7-calendar")
 
@@ -140,11 +143,22 @@ class AppFlowTest {
         wait(hasText("第一次做這個有氧"))
         scrollTapDesc("時間增加")
         shot("11-cardio-open")
+        // 改了數字還沒按完成就要離開，會先提醒
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        wait(hasText("有 1 組填了還沒按完成", substring = true)); tap("回去完成")
         scrollTapDesc("完成這段")
         wait(hasTestTag("set-done-1") and hasText("35 分鐘"))
         wait(hasText("加一段"))
         shot("12-cardio-done")
         assertEquals(0, rule.onAllNodesWithText("休息 1:00").fetchSemanticsNodes().size)
-        assertEquals(listOf(35), data().logs.map { it.minutes })
+
+        // 加一段用碼表：按停止就填好分鐘並完成（不到 1 分鐘算 1 分鐘）
+        scrollTap("加一段"); scrollTap("開始計時")
+        wait(hasTestTag("cardio-clock"))
+        shot("13-cardio-timing")
+        scrollTap("停止並記錄")
+        wait(hasTestTag("set-done-2") and hasText("1 分鐘"))
+        assertEquals(listOf(35, 1), data().logs.map { it.minutes })
+        assertEquals(null, app.cardioTimer.state.value)
     }
 }

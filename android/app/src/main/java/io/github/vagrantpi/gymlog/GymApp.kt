@@ -6,6 +6,7 @@ import io.github.vagrantpi.gymlog.backup.BackupManager
 import io.github.vagrantpi.gymlog.backup.PhotoStore
 import io.github.vagrantpi.gymlog.data.GymDatabase
 import io.github.vagrantpi.gymlog.data.GymRepository
+import io.github.vagrantpi.gymlog.rest.CardioTimer
 import io.github.vagrantpi.gymlog.rest.RestAlarm
 import io.github.vagrantpi.gymlog.rest.RestNotifier
 import io.github.vagrantpi.gymlog.rest.RestTimer
@@ -27,6 +28,7 @@ class GymApp : Application() {
     val backup by lazy { BackupManager(repository, photos) }
     val restNotifier by lazy { RestNotifier(this) }
     val restTimer by lazy { RestTimer(this, RestAlarm(this), restNotifier) }
+    val cardioTimer by lazy { CardioTimer(this) }
     val updater by lazy { Updater(this) }
 
     /** 調整倒數，並記成這個器材之後的休息秒數 */

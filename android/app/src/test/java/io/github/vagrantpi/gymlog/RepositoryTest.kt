@@ -86,6 +86,30 @@ class RepositoryTest {
         assertEquals("有氧" to "#22c55e", repo.snapshot().menu(m)!!.let { it.name to it.color })
     }
 
+    @Test fun `破紀錄只算比以前重的那組，第一次不算；總結算出組數、總重量、有氧分鐘`() = runBlocking {
+        val press = repo.createExercise("胸推", upper)
+        val run = repo.createExercise("跑步機", upper)
+        repo.updateExercise(run) { it.copy(kind = ExerciseKind.CARDIO) }
+        val s1 = repo.setDayPlan("2026-11-01", SessionType.MENU, upper)
+        doSets(s1, press, 40.0, 45.0)
+        repo.ensureFirstSet(s1, run)
+        repo.updateSet(open(s1, run).id) { it.copy(minutes = 20, done = true) }
+        assertNull("第一次做不算破紀錄", repo.snapshot().recordSet(s1, press))
+
+        val s2 = repo.setDayPlan("2026-11-03", SessionType.MENU, upper)
+        doSets(s2, press, 45.0, 47.5, 47.5)
+        repo.ensureFirstSet(s2, run)
+        repo.updateSet(open(s2, run).id) { it.copy(minutes = 25, done = true) }
+        val d = repo.snapshot()
+        assertEquals("最重的那組，同重取先做的", 1, d.recordSet(s2, press)!!.setIndex)
+        assertEquals(25, d.recordSet(s2, run)!!.minutes)
+        assertNull("之後的日子破紀錄不影響以前", d.recordSet(s1, press))
+        val sum = d.summary(d.session(s2)!!)
+        assertEquals(listOf(2, 2, 3, 25, 2), listOf(sum.exercisesDone, sum.exercisesTotal, sum.sets, sum.minutes, sum.records))
+        assertEquals((45.0 + 47.5 + 47.5) * 10, sum.volume, 0.001)
+        assertEquals(s1, d.previousOfMenu(d.session(s2)!!)!!.id)
+    }
+
     @Test fun `有氧第一段帶入上次第一段的分鐘，沒有紀錄用目標分鐘，加一段沿用分鐘`() = runBlocking {
         val e = repo.createExercise("跑步機", lower)
         repo.updateExercise(e) { it.copy(kind = ExerciseKind.CARDIO, targetMinutes = 25) }

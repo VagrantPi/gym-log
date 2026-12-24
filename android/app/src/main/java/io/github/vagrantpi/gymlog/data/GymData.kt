@@ -53,7 +53,52 @@ data class GymData(
         val sets = candidates.filter { it.sessionId == latest.id }.sortedBy { it.setIndex }
         return LastPerformance(latest.date, sets.maxBy { it.weight }, sets)
     }
+
+    /**
+     * 這場破紀錄的那一組，沒有就是 null；第一次做不算。
+     * 重訓：比以前同種類最重的還重，取最重的那組（同重取先做的）。有氧：合計分鐘比以前任何一天多，標在最後一段。
+     */
+    fun recordSet(sessionId: Long, exerciseId: Long): SetLog? {
+        val session = sessionById[sessionId] ?: return null
+        val now = sets(sessionId, exerciseId).filter { it.done }
+        val before = logsByExercise[exerciseId].orEmpty().filter { log ->
+            log.done && sessionById[log.sessionId]?.let { it.date < session.date } == true
+        }
+        if (now.isEmpty() || before.isEmpty()) return null
+        if (exerciseById[exerciseId]?.cardio == true) {
+            val best = before.groupBy { it.sessionId }.values.maxOf { day -> day.sumOf { it.minutes } }
+            return now.last().takeIf { now.sumOf { it.minutes } > best }
+        }
+        val best = before.groupBy { it.equipment }.mapValues { (_, logs) -> logs.maxOf { it.weight } }
+        return now.filter { log -> best[log.equipment]?.let { log.weight > it } == true }.maxByOrNull { it.weight }
+    }
+
+    /** 一場訓練的總結，結束訓練時顯示 */
+    fun summary(session: Session): SessionSummary {
+        val exercises = sessionExercises(session)
+        val done = logsBySession[session.id].orEmpty().filter { it.done }
+        val (cardio, strength) = done.partition { exerciseById[it.exerciseId]?.cardio == true }
+        return SessionSummary(
+            exercisesDone = exercises.count { e -> done.any { it.exerciseId == e.id } }, exercisesTotal = exercises.size,
+            sets = strength.size, volume = strength.sumOf { it.weight * it.reps }, minutes = cardio.sumOf { it.minutes },
+            records = exercises.count { recordSet(session.id, it.id) != null },
+        )
+    }
+
+    /** 上一次做同一份菜單、而且有完成紀錄的那天 */
+    fun previousOfMenu(session: Session): Session? = sessions.filter {
+        session.menuId != null && it.menuId == session.menuId && it.type == SessionType.MENU && it.date < session.date && doneCount(it.id) > 0
+    }.maxByOrNull { it.date }
 }
+
+data class SessionSummary(
+    val exercisesDone: Int, val exercisesTotal: Int,
+    /** 重訓完成的組數與總重量（重量 × 次數） */
+    val sets: Int, val volume: Double,
+    /** 有氧完成的分鐘 */
+    val minutes: Int,
+    val records: Int,
+)
 
 /** 把 id 和前一個（-1）或後一個（+1）看得到的項目交換位置 */
 fun List<Long>.moved(id: Long, delta: Int, visible: (Long) -> Boolean = { true }): List<Long> {

@@ -55,6 +55,12 @@ fun GymAppUi(app: GymApp, target: WorkoutTarget?, onTargetOpened: () -> Unit) = 
         }
     }
 
+    // 計時中的那一段被刪掉或已經完成（例如清除那天、匯入備份），碼表跟著停
+    val run by app.cardioTimer.state.collectAsStateWithLifecycle()
+    LaunchedEffect(run, data) {
+        if (run != null && data.logs.none { it.id == run?.logId && !it.done }) app.cardioTimer.cancel()
+    }
+
     Column(Modifier.fillMaxSize()) {
         val id = listOf(navArgument("id") { type = NavType.LongType })
         NavHost(nav, "calendar", Modifier.weight(1f)) {

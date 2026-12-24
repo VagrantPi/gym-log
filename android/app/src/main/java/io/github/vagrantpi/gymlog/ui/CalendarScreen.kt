@@ -2,6 +2,7 @@ package io.github.vagrantpi.gymlog.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +69,16 @@ fun sessionLabel(data: GymData, s: Session): String = when (s.type) {
     SessionType.MENU -> (data.menu(s.menuId)?.name ?: "已刪除菜單") + if (s.addedExerciseIds.isEmpty()) "" else " +${s.addedExerciseIds.size}"
 }
 
+/** 日曆格子裡放得下的短標籤（全形字算 2 格），不用刪節號；完整名稱在下方面板 */
+fun sessionShortLabel(data: GymData, s: Session): String {
+    val added = if (s.type == SessionType.MENU && s.addedExerciseIds.isNotEmpty()) "+${s.addedExerciseIds.size}" else ""
+    val name = sessionLabel(data, s).substringBefore(" +")
+    fun width(c: Char) = if (c.code < 0x2E80) 1 else 2
+    // 整個名稱放得下就全放，放不下只留前 4 格（兩個中文字），不切在奇怪的地方
+    var room = if (added.isEmpty() && name.sumOf(::width) <= 6) 6 else 4
+    return name.takeWhile { c -> room -= width(c); room >= 0 } + added
+}
+
 @Composable
 fun CalendarScreen(app: GymApp, data: GymData, openWorkout: (Long, Long) -> Unit) {
     var today by remember { mutableStateOf(LocalDate.now()) }
@@ -88,6 +99,7 @@ fun CalendarScreen(app: GymApp, data: GymData, openWorkout: (Long, Long) -> Unit
     val session = data.sessionByDate[selectedKey]
     val done = session?.let { data.doneCount(it.id) } ?: 0
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var info by remember { mutableStateOf<String?>(null) }
 
     fun choose(type: SessionType, menuId: Long? = null) {
         val apply: () -> Unit = {
@@ -102,7 +114,11 @@ fun CalendarScreen(app: GymApp, data: GymData, openWorkout: (Long, Long) -> Unit
 
     val colors = MaterialTheme.colorScheme
     Page("健身紀錄") {
-        val trained = data.sessionByDate.values.count { it.type != SessionType.REST && YearMonth.from(LocalDate.parse(it.date)) == month && data.doneCount(it.id) > 0 }
+        // 排了訓練的日子裡，有完成至少一組的才算訓練日
+        val (counted, skipped) = data.sessionByDate.values
+            .filter { it.type != SessionType.REST && YearMonth.from(LocalDate.parse(it.date)) == month }
+            .sortedBy { it.date }.partition { data.doneCount(it.id) > 0 }
+        val trained = counted.size
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.Bottom) {
                 Text("${month.monthValue}".padStart(2, '0'), style = numeral(72.sp))
@@ -115,7 +131,14 @@ fun CalendarScreen(app: GymApp, data: GymData, openWorkout: (Long, Long) -> Unit
             IconAction(R.drawable.ic_back, "上個月", { monthKey = month.minusMonths(1).toString() })
             IconAction(R.drawable.ic_forward, "下個月", { monthKey = month.plusMonths(1).toString() })
             Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 4.dp)) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "看怎麼算") {
+                    info = "有完成至少一組（或一段有氧）的日子才算訓練日，這個月有 $trained 天。" +
+                        if (skipped.isEmpty()) "" else "\n\n排了訓練但還沒有完成紀錄：" + skipped.joinToString("、") { formatDate(it.date) } +
+                            "\n進去按「完成這組／這段」就會算進來。"
+                }.padding(horizontal = 4.dp),
+            ) {
                 Text("$trained", style = numeral(40.sp), color = if (trained > 0) colors.primary else colors.onSurfaceVariant)
                 Text(if (month == YearMonth.from(today)) "本月訓練天數" else "當月訓練天數", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
@@ -163,8 +186,8 @@ fun CalendarScreen(app: GymApp, data: GymData, openWorkout: (Long, Long) -> Unit
                             )
                             if (s != null) {
                                 Text(
-                                    sessionLabel(data, s), style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
-                                    color = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    sessionShortLabel(data, s), style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                                    color = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
                                 )
                                 Box(Modifier.fillMaxWidth(0.6f).height(4.dp).clip(CircleShape).background(color!!))
                             }
@@ -209,6 +232,7 @@ fun CalendarScreen(app: GymApp, data: GymData, openWorkout: (Long, Long) -> Unit
         }
     }
     confirm?.let { (text, action) -> ConfirmDialog(text, "確定", action) { confirm = null } }
+    info?.let { InfoDialog(it) { info = null } }
 }
 
 private val WEEKDAYS = listOf("週日", "週一", "週二", "週三", "週四", "週五", "週六")

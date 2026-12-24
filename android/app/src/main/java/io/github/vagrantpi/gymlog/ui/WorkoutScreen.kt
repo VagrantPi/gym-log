@@ -1,6 +1,7 @@
 package io.github.vagrantpi.gymlog.ui
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.animation.animateContentSize
@@ -61,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -105,6 +107,7 @@ import io.github.vagrantpi.gymlog.data.GymData
 import io.github.vagrantpi.gymlog.data.Session
 import io.github.vagrantpi.gymlog.data.SessionType
 import io.github.vagrantpi.gymlog.data.SetLog
+import io.github.vagrantpi.gymlog.rest.CardioRun
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.coroutines.delay
@@ -147,6 +150,12 @@ fun WorkoutScreen(app: GymApp, data: GymData, sessionId: Long, initialExercise: 
 
     var sheet by rememberSaveable { mutableStateOf(false) }
     var ending by rememberSaveable { mutableStateOf(false) }
+    // 這次改過數字、卻還沒按完成的組：沒按完成不算紀錄，離開前提醒一次
+    val edited = remember { mutableStateListOf<Long>() }
+    val pending = data.logs.count { it.sessionId == sessionId && !it.done && it.id in edited }
+    var leaving by remember { mutableStateOf(false) }
+    val leave: () -> Unit = { if (pending > 0) leaving = true else close() }
+    BackHandler(pending > 0) { leaving = true }
     var picking by rememberSaveable { mutableStateOf(false) }
     var alsoAddToMenu by remember { mutableStateOf(false) }
 
@@ -169,7 +178,7 @@ fun WorkoutScreen(app: GymApp, data: GymData, sessionId: Long, initialExercise: 
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).navigationBarsPadding().imePadding()) {
             Box(Modifier.weight(1f)) {
                 HorizontalPager(pager, Modifier.fillMaxSize(), key = { exercises[it].id }) { page ->
-                    ExercisePage(app, data, session, exercises[page], page, exercises.size, title, color, page == index, close)
+                    ExercisePage(app, data, session, exercises[page], page, exercises.size, title, color, page == index, edited, leave)
                 }
                 // 往下捲時內容不要壓在狀態列的字下面
                 val scrim = MaterialTheme.colorScheme.surface
@@ -197,13 +206,9 @@ fun WorkoutScreen(app: GymApp, data: GymData, sessionId: Long, initialExercise: 
         }
     }
 
-    if (ending) {
-        val started = exercises.count { e -> data.sets(sessionId, e.id).any { it.done } }
-        val left = exercises.size - started
-        ConfirmDialog(
-            "結束今天的訓練？\n做了 $started 個器材" + if (left > 0) "，還有 $left 個沒做" else "，全部完成",
-            "結束", close, "繼續訓練",
-        ) { ending = false }
+    if (ending) SummarySheet(data, session, exercises, title, color, pending, { ending = false }, close)
+    if (leaving) {
+        ConfirmDialog("有 $pending 組填了還沒按完成，沒按完成不會算進紀錄", "直接離開", close, "回去完成") { leaving = false }
     }
     if (sheet && exercise != null) {
         TodaySheet(app, data, session, exercises, index, { sheet = false }, { sheet = false; picking = true }) { id ->
@@ -234,7 +239,7 @@ fun WorkoutScreen(app: GymApp, data: GymData, sessionId: Long, initialExercise: 
 @Composable
 private fun ExercisePage(
     app: GymApp, data: GymData, session: Session, exercise: Exercise, index: Int, total: Int,
-    title: String, color: Color, active: Boolean, close: () -> Unit,
+    title: String, color: Color, active: Boolean, edited: MutableList<Long>, close: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     // 用看過的最大高度：鍵盤或倒數條出現時第一屏不跟著縮，正在輸入的位置才不會跳
     var tallest by remember { mutableStateOf(maxHeight) }
@@ -263,8 +268,13 @@ private fun ExercisePage(
     val rest by app.restTimer.state.collectAsStateWithLifecycle()
     val askNotification = rememberLauncherForActivityResult(RequestPermission()) { granted ->
         // 允許後補上剛才沒顯示出來的倒數通知
-        if (granted) app.restTimer.state.value?.takeIf { !it.finished }?.let(app.restNotifier::showRunning)
+        if (granted) {
+            app.restTimer.state.value?.takeIf { !it.finished }?.let(app.restNotifier::showRunning)
+            app.cardioTimer.showNotification()
+        }
     }
+    val run by app.cardioTimer.state.collectAsStateWithLifecycle()
+    val recordId = data.recordSet(session.id, exercise.id)?.id
 
     // 上次紀錄看「目前展開那組」的種類，沒有展開的就看最後一組
     val equipment = (sets.find { !it.done } ?: sets.lastOrNull())?.equipment ?: EquipmentType.MACHINE
@@ -331,7 +341,16 @@ private fun ExercisePage(
                 }
             }
             sets.forEachIndexed { i, log ->
-                key(log.id) { SetRow(app, log, i + 1, sets.size > 1, last?.sets?.getOrNull(i), cardio) }
+                key(log.id) {
+                    SetRow(
+                        app, log, i + 1, sets.size > 1, last?.sets?.getOrNull(i), cardio, log.id == recordId, run,
+                        onEdited = { if (log.id !in edited) edited += log.id },
+                        onStartTimer = {
+                            app.cardioTimer.start(log, exercise)
+                            if (!app.restNotifier.canNotify) askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        },
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // 有氧不用組間休息
@@ -416,7 +435,10 @@ private fun CardioLastBlock(minutes: Int?, date: String?) {
 /** 未完成是展開的輸入；完成後縮成一行，點一下重新展開。有氧一段只記分鐘 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SetRow(app: GymApp, log: SetLog, number: Int, canRemove: Boolean, prev: SetLog?, cardio: Boolean) {
+private fun SetRow(
+    app: GymApp, log: SetLog, number: Int, canRemove: Boolean, prev: SetLog?, cardio: Boolean,
+    record: Boolean, run: CardioRun?, onEdited: () -> Unit, onStartTimer: () -> Unit,
+) {
     val prevText = prev?.let { if (cardio) "上次 ${it.minutes} 分鐘" else "上次 ${formatWeight(it.weight)}×${it.reps}" }
     val unit = if (cardio) "段" else "組"
     fun save(change: (SetLog) -> SetLog) = app.scope.launch { app.repository.updateSet(log.id, change) }
@@ -428,7 +450,9 @@ private fun SetRow(app: GymApp, log: SetLog, number: Int, canRemove: Boolean, pr
         val stamp = remember { Animatable(if (justDone) 0f else 1f) }
         val spec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
         LaunchedEffect(Unit) { stamp.animateTo(1f, spec) }
-        Card(Modifier.testTag("set-done-$number"), { save { it.copy(done = false) } }, color = colors.surfaceContainerLow) {
+        // 剛完成的這組破紀錄時多震一下
+        LaunchedEffect(record) { if (record && justDone) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+        Card(Modifier.testTag("set-done-$number"), { save { it.copy(done = false) } }, color = if (record) colors.primaryContainer else colors.surfaceContainerLow) {
             Text(number.toString().padStart(2, '0'), style = mono(14.sp, 700), color = colors.onSurfaceVariant)
             Column(Modifier.weight(1f)) {
                 val bare = log.equipment == EquipmentType.BODYWEIGHT && log.weight == 0.0
@@ -455,16 +479,16 @@ private fun SetRow(app: GymApp, log: SetLog, number: Int, canRemove: Boolean, pr
                 } else {
                     prev?.takeIf { it.equipment == log.equipment }?.let { log.weight - it.weight }?.takeIf { it > 0 }?.let { "比上次 +${formatWeight(it)} kg" }
                 }
-                val sub = listOfNotNull(log.equipment.takeIf { !cardio && it != EquipmentType.MACHINE }?.label, gain).joinToString(" · ")
-                if (sub.isNotEmpty()) Text(sub, style = mono(12.sp, 400), color = colors.onSurfaceVariant)
+                val sub = listOfNotNull("新紀錄".takeIf { record }, log.equipment.takeIf { !cardio && it != EquipmentType.MACHINE }?.label, gain).joinToString(" · ")
+                if (sub.isNotEmpty()) Text(sub, style = mono(12.sp, if (record) 700 else 400), color = if (record) colors.onPrimaryContainer else colors.onSurfaceVariant)
             }
             Surface(
                 Modifier.size(44.dp).graphicsLayer {
                     val p = stamp.value
                     scaleX = 1.8f - 0.8f * p; scaleY = scaleX; rotationZ = -24f * (1 - p); alpha = p
                 },
-                shape = MaterialShapes.Cookie9Sided.toShape(), color = colors.primary,
-            ) { Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_check), "已完成", Modifier.size(22.dp)) } }
+                shape = (if (record) MaterialShapes.SoftBurst else MaterialShapes.Cookie9Sided).toShape(), color = colors.primary,
+            ) { Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_check), if (record) "已完成，新紀錄" else "已完成", Modifier.size(22.dp)) } }
         }
         return
     }
@@ -475,15 +499,38 @@ private fun SetRow(app: GymApp, log: SetLog, number: Int, canRemove: Boolean, pr
                     Text("第 $number $unit", style = mono(20.sp, 700))
                     if (prevText != null) Text(prevText, style = mono(13.sp, 400), color = colors.onSurfaceVariant)
                 }
-                if (canRemove) SmallAction("刪除這$unit", { app.scope.launch { app.repository.removeSet(log.id) } }, danger = true)
+                if (canRemove) SmallAction("刪除這$unit", {
+                    if (run?.logId == log.id) app.cardioTimer.cancel()
+                    app.scope.launch { app.repository.removeSet(log.id) }
+                }, danger = true)
+            }
+            if (cardio && run?.logId == log.id) {
+                // 計時中：按停止就把分鐘填好並完成這段
+                CardioClock(run.startedAt)
+                Button(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        justDone = true
+                        app.cardioTimer.stop()?.let { (_, minutes) -> save { it.copy(minutes = minutes, done = true) } }
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp), shapes = ButtonDefaults.shapesFor(64.dp),
+                ) {
+                    Icon(painterResource(R.drawable.ic_check), null, Modifier.size(24.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("停止並記錄", style = MaterialTheme.typography.titleLarge)
+                }
+                BigButton("取消計時", { app.cardioTimer.cancel() }, Modifier.fillMaxWidth(), Emphasis.Quiet)
+                return@Column
             }
             if (cardio) {
-                Stepper("時間", "分鐘", log.minutes.toDouble(), { it.toIntOrNull()?.toDouble() }, 64.sp, step = 5) { v -> save { it.copy(minutes = v.toInt()) } }
+                Stepper("時間", "分鐘", log.minutes.toDouble(), { it.toIntOrNull()?.toDouble() }, 64.sp, step = 5) { v -> onEdited(); save { it.copy(minutes = v.toInt()) } }
+                // 一次只能有一個碼表在跑
+                if (run == null) BigButton("開始計時", onStartTimer, Modifier.fillMaxWidth(), Emphasis.Tonal, R.drawable.ic_timer)
             } else Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                 val types = EquipmentType.entries
                 types.forEachIndexed { i, type ->
                     ToggleButton(
-                        type == log.equipment, { app.scope.launch { app.repository.changeEquipment(log.id, type) } },
+                        type == log.equipment, { onEdited(); app.scope.launch { app.repository.changeEquipment(log.id, type) } },
                         Modifier.weight(1f).heightIn(min = 48.dp),
                         shapes = when (i) {
                             0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
@@ -497,8 +544,8 @@ private fun SetRow(app: GymApp, log: SetLog, number: Int, canRemove: Boolean, pr
             }
             // 換種類會從外部改掉數值，用 key 重建
             if (!cardio) key(log.equipment) {
-                Stepper("重量", "kg", log.weight, { it.toDoubleOrNull() }, 64.sp) { v -> save { it.copy(weight = v) } }
-                Stepper("次數", "下", log.reps.toDouble(), { it.toIntOrNull()?.toDouble() }, 52.sp) { v -> save { it.copy(reps = v.toInt()) } }
+                Stepper("重量", "kg", log.weight, { it.toDoubleOrNull() }, 64.sp) { v -> onEdited(); save { it.copy(weight = v) } }
+                Stepper("次數", "下", log.reps.toDouble(), { it.toIntOrNull()?.toDouble() }, 52.sp) { v -> onEdited(); save { it.copy(reps = v.toInt()) } }
             }
             val focus = LocalFocusManager.current
             Button(
@@ -516,6 +563,22 @@ private fun SetRow(app: GymApp, log: SetLog, number: Int, canRemove: Boolean, pr
                 Text("完成這$unit", style = MaterialTheme.typography.titleLarge)
             }
         }
+    }
+}
+
+/** 有氧碼表：從開始的時間點推算，每秒更新 */
+@Composable
+private fun CardioClock(startedAt: Long) {
+    var elapsed by remember { mutableLongStateOf(maxOf(0, System.currentTimeMillis() - startedAt)) }
+    LaunchedEffect(startedAt) {
+        while (true) {
+            elapsed = maxOf(0, System.currentTimeMillis() - startedAt)
+            delay(250)
+        }
+    }
+    Column(Modifier.fillMaxWidth().testTag("cardio-clock").semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(formatClock(elapsed), style = numeral(84.sp), color = MaterialTheme.colorScheme.primary)
+        Text("計時中", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -616,5 +679,73 @@ private fun TodaySheet(
             }
         }
         BigButton("加器材", onAdd, Modifier.fillMaxWidth().padding(top = 4.dp), Emphasis.Outline, R.drawable.ic_add)
+    }
+}
+
+/** 結束訓練前的成果：今天做了什麼、和上次同一份菜單比、哪些破紀錄；也是結束前的確認 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SummarySheet(
+    data: GymData, session: Session, exercises: List<Exercise>, title: String, color: Color, pending: Int,
+    onDismiss: () -> Unit, onEnd: () -> Unit,
+) = ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    val colors = MaterialTheme.colorScheme
+    val sum = data.summary(session)
+    val left = sum.exercisesTotal - sum.exercisesDone
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (session.date == java.time.LocalDate.now().toString()) "今天的訓練" else "${formatDate(session.date)} 的訓練", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            Tag(title, color)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat("${sum.exercisesDone}", "/ ${sum.exercisesTotal} 個器材", Modifier.weight(1f))
+            Stat("${sum.sets}", "組", Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat(formatWeight(sum.volume), "kg 總重量", Modifier.weight(1f))
+            Stat("${sum.minutes}", "分鐘有氧", Modifier.weight(1f))
+        }
+        if (sum.records > 0) {
+            Surface(Modifier.fillMaxWidth().testTag("summary-records"), shape = MaterialTheme.shapes.large, color = colors.primaryContainer) {
+                Text("${sum.records} 個新紀錄", Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge, color = colors.onPrimaryContainer)
+            }
+        }
+        // 和上次同一份菜單比總重量，有重訓紀錄才比
+        data.previousOfMenu(session)?.let { prev ->
+            val diff = sum.volume - data.summary(prev).volume
+            if (sum.volume > 0 && diff != 0.0) Text(
+                "總重量比上次「$title」（${formatDate(prev.date)}）${if (diff > 0) "多" else "少"} ${formatWeight(kotlin.math.abs(diff))} kg",
+                Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+            )
+        }
+        exercises.forEach { e ->
+            val done = data.sets(session.id, e.id).filter { it.done }
+            val best = when {
+                done.isEmpty() -> "沒做"
+                e.cardio -> "${done.sumOf { it.minutes }} 分鐘"
+                else -> done.maxBy { it.weight }.let { "${done.size} 組 · 最重 ${formatWeight(it.weight)} kg × ${it.reps}" }
+            }
+            Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(e.name.ifEmpty { "（未命名）" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(best, style = mono(13.sp, 400), color = colors.onSurfaceVariant)
+                }
+                if (data.recordSet(session.id, e.id) != null) Tag("新紀錄", colors.primary)
+            }
+        }
+        if (pending > 0) Text("有 $pending 組填了還沒按完成，沒按完成不會算進紀錄", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = colors.error)
+        if (left > 0) Text("還有 $left 個器材沒做", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp)) {
+            BigButton("繼續訓練", onDismiss, Modifier.weight(1f), Emphasis.Tonal)
+            BigButton("結束", onEnd, Modifier.weight(1f), Emphasis.Primary, R.drawable.ic_check)
+        }
+    }
+}
+
+@Composable
+private fun Stat(value: String, label: String, modifier: Modifier) = Surface(modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) { }) {
+        Text(value, style = numeral(44.sp), maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

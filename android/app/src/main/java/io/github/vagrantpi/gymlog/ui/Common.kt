@@ -280,6 +280,14 @@ fun Tag(text: String, color: Color) = Row(
     Text(text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
+/** 只有說明、不用決定的對話框 */
+@Composable
+fun InfoDialog(text: String, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss, text = { Text(text, style = MaterialTheme.typography.bodyLarge) },
+    confirmButton = { TextButton(onDismiss) { Text("知道了") } },
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+)
+
 @Composable
 fun ConfirmDialog(text: String, confirm: String, onConfirm: () -> Unit, dismiss: String = "取消", onDismiss: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss, text = { Text(text, style = MaterialTheme.typography.bodyLarge) },
