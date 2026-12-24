@@ -74,7 +74,13 @@ class AppFlowTest {
         type("重量", "14"); scrollTapDesc("完成這組")
         wait(hasTestTag("set-done-2") and hasText("14 kg × 10 下"))
 
-        scrollTap("休息 1:00")
+        // 完成第 2 組後會自動展開第 3 組，版面還在移動時點擊可能落空，所以確認倒數真的開始
+        wait(hasText("休息 1:00"))
+        rule.waitUntil(10_000) {
+            if (app.restTimer.state.value == null) rule.onNodeWithText("休息 1:00").performScrollTo().performClick()
+            rule.waitForIdle()
+            app.restTimer.state.value != null
+        }
         wait(hasText("組間休息 · 胸推機"))
         tap("組間休息 · 胸推機")  // 展開才看得到 ±15 秒
         tap("+15 秒")
