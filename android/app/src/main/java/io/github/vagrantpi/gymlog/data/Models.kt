@@ -23,7 +23,7 @@ const val REST_ADJUST_STEP = 15
 const val NEW_MENU_NAME = "新菜單"
 const val FREE_LABEL = "自由訓練"
 const val REST_COLOR = "#6b7280"
-const val FREE_COLOR = "#d4d4d8"
+const val FREE_COLOR = "#a3e635"
 val MENU_COLORS = listOf("#f97316", "#3b82f6", "#22c55e", "#a855f7", "#ec4899", "#eab308", "#14b8a6", "#ef4444")
 
 /** 菜單是範本，只引用器材庫的器材；只能封存、不能刪除 */
