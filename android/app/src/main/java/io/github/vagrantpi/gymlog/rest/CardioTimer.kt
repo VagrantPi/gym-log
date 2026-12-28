@@ -101,6 +101,6 @@ class CardioTimer(private val context: Context, private val now: () -> Long = Sy
         const val CHANNEL = "cardio_running"
         const val ID = 3
         private const val REQUEST_OPEN = 1
-        private const val KEY = "run"
+        private const val KEY = "run" // 設定的欄位名，不是金鑰 mobsf-ignore: android_kotlin_hardcoded
     }
 }

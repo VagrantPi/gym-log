@@ -1,0 +1,11 @@
+---
+- ignore-rules:
+  # 誤判：掃描器只看 manifest，讀不到 Gradle 裡的 targetSdk。StrandHogg 2.0（CVE-2020-0096）只影響 Android 8～9，minSdk 是 33
+  - android_task_hijacking2
+  # 誤判：target 31 以上的 app，adb backup 不會匯出資料；系統備份的範圍由 data_extraction_rules.xml 限定
+  - android_manifest_allow_backup
+
+  # INFO 是加固建議（root 偵測、憑證綁定等），個人紀錄 app 用不到
+  severity-filter:
+  - WARNING
+  - ERROR

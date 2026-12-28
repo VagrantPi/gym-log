@@ -104,7 +104,7 @@ class RestTimer(
     }
 
     private companion object {
-        const val KEY = "state"
+        const val KEY = "state" // 設定的欄位名，不是金鑰 mobsf-ignore: android_kotlin_hardcoded
         const val MISSED_GRACE_MS = 5_000L
     }
 }

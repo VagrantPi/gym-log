@@ -1,3 +1,7 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -47,6 +51,27 @@ android {
     }
     buildFeatures { compose = true }
     testOptions { unitTests { isIncludeAndroidResources = true } }
+}
+
+// 給 scripts/scan.sh：列出真正包進 release APK 的套件（含間接相依）
+androidComponents.onVariants(androidComponents.selector().withName("release")) { variant ->
+    val root = variant.runtimeConfiguration.incoming.resolutionResult.rootComponent
+    tasks.register("writeReleaseLockfile") {
+        val out = layout.buildDirectory.file("scan/gradle.lockfile")
+        outputs.file(out)
+        outputs.upToDateWhen { false }
+        doLast {
+            val seen = mutableSetOf<ResolvedComponentResult>()
+            fun visit(c: ResolvedComponentResult) {
+                if (seen.add(c)) c.dependencies.filterIsInstance<ResolvedDependencyResult>().forEach { visit(it.selected) }
+            }
+            visit(root.get())
+            out.get().asFile.writeText(
+                seen.mapNotNull { it.id as? ModuleComponentIdentifier }
+                    .map { "${it.group}:${it.module}:${it.version}=releaseRuntimeClasspath\n" }.sorted().joinToString(""),
+            )
+        }
+    }
 }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }

@@ -28,13 +28,14 @@ Kotlin + Jetpack Compose（Material 3 Expressive），支援 Android 13 以上�
 ## 發佈
 
 ```bash
-scripts/release.sh check     # 測試、build、簽章，在模擬器實測並截圖
+scripts/release.sh check     # 弱點掃描、測試、build、簽章，在模擬器實測並截圖
 scripts/release.sh publish   # 看過截圖後，發佈剛才那一份 APK
 ```
 
 最新版固定下載網址：https://github.com/VagrantPi/gym-log/releases/latest/download/gym-log.apk
 
 GitHub 不會重新 build，只把本機實測過的 APK 掛到 Releases，所以金鑰不用離開這台電腦。
+弱點掃描可以單獨跑 `scripts/scan.sh`，需要 `brew install osv-scanner gitleaks uv`。它檢查包進 APK 的套件有沒有已知漏洞、git 歷史有沒有外洩的金鑰、程式碼與 manifest 有沒有不安全的寫法；任何一項沒過就不能發佈。確認是誤判的規則寫在 `.mobsf`，要註明理由。
 模擬器由 `scripts/emulator.sh` 管理，一小時沒有開發動作會自動關閉。
 
 ## 建置

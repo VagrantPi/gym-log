@@ -1,7 +1,7 @@
 #!/bin/bash
-# 測試 → build 並簽章 → 模擬器實測截圖 → 發佈「同一份」APK。
+# 弱點掃描 → 測試 → build 並簽章 → 模擬器實測截圖 → 發佈「同一份」APK。
 # 發佈方式：把 APK 推到只有一個 commit 的 apk 分支，GitHub Actions 再把它掛到 Releases（不 build、不需要金鑰）。
-#   scripts/release.sh check     測試、build、實測，截圖在 app/build/smoke/
+#   scripts/release.sh check     弱點掃描、測試、build、實測，截圖在 app/build/smoke/
 #   scripts/release.sh publish   看過截圖後發佈；要先 commit 並 push，而且和 check 時是同一個 commit
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,6 +16,7 @@ VERSION="1.0.$BUILD"
 case "${1:-}" in
   check)
     rm -rf app/build/smoke "$APK"
+    scripts/scan.sh
     ./gradlew --console=plain -q :app:testDebugUnitTest :app:lintRelease :app:assembleRelease -PGYMLOG_BUILD="$BUILD"
     scripts/emulator.sh start
     scripts/smoke.py "$APK" app/build/smoke
